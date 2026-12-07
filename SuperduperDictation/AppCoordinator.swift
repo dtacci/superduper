@@ -502,6 +502,8 @@ final class AppCoordinator {
     let meetingsState: MeetingsFeatureState
     let meetingInsightGenerator: MeetingInsightGenerator
     let speakerIdentityService: SpeakerIdentityService
+    /// "Record your voice", shared by onboarding and Dictation settings.
+    let voiceEnrollment: VoiceEnrollmentController
     let dictionaryStore: DictionaryStore
     let vocabularyPackStore: VocabularyPackStore
     let settingsStore: SettingsStore
@@ -880,6 +882,20 @@ final class AppCoordinator {
             updateService: updateService,
             meetingsState: meetingsState
         )
+        self.voiceEnrollment = VoiceEnrollmentController(
+            recorder: AudioRecorderVoiceEnrollmentRecording(
+                permissionManager: permissionManager,
+                preferredInputDeviceUID: { [weak settingsStore = self.settingsStore] in
+                    settingsStore?.selectedInputDeviceUID ?? ""
+                }
+            ),
+            models: ModelManagerVoiceEnrollmentModels(modelManager: modelManager),
+            extractor: transcriptionService,
+            learner: speakerIdentityService,
+            locale: { [weak settingsStore = self.settingsStore] in
+                settingsStore?.selectedAppLocale.locale ?? .current
+            }
+        )
         self.mainWindowController = MainWindowController()
         self.modelManager.telemetryService = telemetryService
         self.mainWindowController.setModelContainer(modelContainer)
@@ -897,6 +913,7 @@ final class AppCoordinator {
             enableLaunchAtLogin: { [weak self] in self?.enableLaunchAtLoginForCalendarMeetings() }
         )
         self.settingsWindowController.configureGoogleCalendar(actions: googleCalendarActions)
+        self.settingsWindowController.configureVoiceEnrollment(voiceEnrollment)
         self.mainWindowController.configureMeetingCapture(
             floatingIndicatorState: floatingIndicatorState,
             recordingState: recordingState,
@@ -1902,6 +1919,7 @@ final class AppCoordinator {
             modelManager: modelManager,
             transcriptionService: transcriptionService,
             permissionManager: permissionManager,
+            voiceEnrollment: voiceEnrollment,
             onComplete: { [weak self] in
                 Task { @MainActor in
                     self?.announcementService.markCurrentAnnouncementSeen()

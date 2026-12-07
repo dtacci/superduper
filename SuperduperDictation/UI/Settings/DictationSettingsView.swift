@@ -13,6 +13,7 @@ struct DictationSettingsView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.voiceEnrollment) private var voiceEnrollment
     @State private var availableInputDevices: [AudioInputDevice] = []
     @State private var profiles: [ParticipantProfile] = []
     @State private var diskUsage = DictationAudioDiskUsage(totalBytes: 0, snippetCount: 0)
@@ -20,6 +21,7 @@ struct DictationSettingsView: View {
     @State private var editedName = ""
     @State private var showingDeleteAllAudioConfirmation = false
     @State private var showingManageProfiles = false
+    @State private var showingVoiceEnrollment = false
     @State private var showingDeleteAllProfilesConfirmation = false
     @State private var errorMessage: String?
 
@@ -150,8 +152,31 @@ struct DictationSettingsView: View {
                 }
             }
 
-            // Speaker profiles summary
+            // Your voice + speaker profiles summary
             SettingsGroupCard {
+                if let voiceEnrollment {
+                    SettingsRow(showSeparator: true) {
+                        SettingsRowLabel(
+                            title: localized("Your voice", locale: locale),
+                            subtitle: voiceEnrollment.hasEnrolledVoice
+                                ? localized("Recorded. Meetings label you as “Me”.", locale: locale)
+                                : localized("Record a short sample so meetings can label you as “Me”.", locale: locale)
+                        )
+                    } control: {
+                        Button {
+                            showingVoiceEnrollment = true
+                        } label: {
+                            SettingsMenuButton(
+                                title: voiceEnrollment.hasEnrolledVoice
+                                    ? localized("Record again…", locale: locale)
+                                    : localized("Record…", locale: locale),
+                                showsChevron: false
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings.button.recordVoice")
+                    }
+                }
                 SettingsRow(showSeparator: false) {
                     SettingsRowLabel(
                         title: localized("Speaker profiles", locale: locale),
@@ -272,6 +297,16 @@ struct DictationSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .historyStoreDidChange)) { _ in
             loadProfiles()
             refreshDiskUsage()
+        }
+        .sheet(isPresented: $showingVoiceEnrollment, onDismiss: {
+            voiceEnrollment?.cancel()
+            loadProfiles()
+        }) {
+            if let voiceEnrollment {
+                VoiceEnrollmentSheet(controller: voiceEnrollment, locale: locale) {
+                    showingVoiceEnrollment = false
+                }
+            }
         }
         .sheet(isPresented: $showingManageProfiles) {
             // Rename / delete-all / error presentations live on the sheet content:
@@ -414,6 +449,7 @@ struct DictationSettingsView: View {
     }
 
     private func loadProfiles() {
+        voiceEnrollment?.refreshEnrollmentStatus()
         do {
             profiles = try identityService.fetchAllProfiles()
         } catch {
@@ -470,6 +506,40 @@ struct DictationSettingsView: View {
 }
 
 // MARK: - Manage profiles sheet
+
+private struct VoiceEnrollmentSheet: View {
+    let controller: VoiceEnrollmentController
+    let locale: Locale
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(localized("Record Your Voice", locale: locale))
+                    .font(AppTypography.labelStrongSelected)
+                    .foregroundStyle(AppColors.textPrimary)
+                Spacer()
+                Button(localized("Close", locale: locale), action: onClose)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(16)
+
+            Divider()
+
+            VStack(spacing: 14) {
+                Text(localized("So meeting transcripts can tell you apart from everyone else. Your voice sample stays on this Mac.", locale: locale))
+                    .font(AppTypography.caption)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                VoiceEnrollmentPanel(controller: controller)
+            }
+            .padding(20)
+        }
+        .frame(width: 540)
+        .environment(\.locale, locale)
+    }
+}
 
 private struct SpeakerProfilesManageSheet: View {
     let profiles: [ParticipantProfile]

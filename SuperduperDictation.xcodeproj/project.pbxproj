@@ -13,6 +13,7 @@
 		HUBBUILD01A2B3C4D5E6F700 /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = HUBDEP01A2B3C4D5E6F700 /* Hub */; };
 		TOKENIZERBUILD01A2B3C4D5 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = TOKENIZERDEP01A2B3C4D5 /* Tokenizers */; };
 		LOCALMEETBUILD01A2B3C4D5E /* LocalMeetingModelService.swift in Sources */ = {isa = PBXBuildFile; fileRef = LOCALMEETFILE01A2B3C4D5E /* LocalMeetingModelService.swift */; };
+		VOICEENROLLBUILD01A2B3C4D5 /* VoiceEnrollmentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = VOICEENROLLFILE001A2B3C4D5 /* VoiceEnrollmentController.swift */; };
 		FONTSFOLDERBUILD01A2 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = FONTSFOLDER01A2B3C4D5 /* Fonts */; };
 		ACKFOLDERBUILD01A2B3 /* Acknowledgements in Resources */ = {isa = PBXBuildFile; fileRef = ACKFOLDER01A2B3C4D5 /* Acknowledgements */; };
 		COLORCONTRASTBUILDCOLORCONTRAS /* ColorContrast.swift in Sources */ = {isa = PBXBuildFile; fileRef = COLORCONTRASTFILECOLORCONTRAS /* ColorContrast.swift */; };
@@ -54,6 +55,7 @@ MODELSPRESENTTESTBUILD01A2 /* ModelsPresentationTests.swift in Sources */ = {isa
 		GENLOCMETA01A2B3C4D5E6F1 /* LocalizationMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = GENLOCMETA01A2B3C4D5E6F0 /* LocalizationMetadata.swift */; };
 		GENL10NKEYS01A2B3C4D5E6F1 /* L10nKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = GENL10NKEYS01A2B3C4D5E6F0 /* L10nKeys.swift */; };
 		232267860F877408134770BC /* HotkeySetupStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8642B83DE9F73D4803DE666 /* HotkeySetupStepView.swift */; };
+		VOICESTEPBUILD001A2B3C4D5E /* VoiceEnrollmentStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = VOICESTEPFILE0001A2B3C4D5E /* VoiceEnrollmentStepView.swift */; };
 		299088D708924A1D8ECC138D /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0F4D7C7ADA4236A1D28249 /* HotkeyManager.swift */; };
 		HKCONFLICTBUILD01A2B3C4D5E6 /* HotkeyConflictChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = HKCONFLICTFILE01A2B3C4D5E6 /* HotkeyConflictChecker.swift */; };
 		8D0F64A2A0A44CE9B6B5A002 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D0F64A2A0A44CE9B6B5A001 /* SettingsWindowController.swift */; };
@@ -107,6 +109,7 @@ MODELSPRESENTTESTBUILD01A2 /* ModelsPresentationTests.swift in Sources */ = {isa
 		SCHEMAV13TESTBUILD01A2B3C4D5E6F /* SchemaV13MigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */; };
 		GOOGLECALTESTBUILD01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */; };
 		LOCALMEETTESTBUILD01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */; };
+		VOICETESTBUILD001A2B3C4D5E /* VoiceEnrollmentControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = VOICETESTFILE0001A2B3C4D5E /* VoiceEnrollmentControllerTests.swift */; };
 		TRAINREDACTTESTBUILD01A2B3C4D5F /* TrainingTextRedactorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */; };
 		CONTRIBSVCTESTBUILD01A2B3C4D5EF /* ContributionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */; };
 		MUTEMONBUILD01A2B3C4D5E6F /* InputMuteMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = MUTEMONFILE01A2B3C4D5E6F /* InputMuteMonitor.swift */; };
@@ -152,6 +155,7 @@ MODELSPRESENTTESTBUILD01A2 /* ModelsPresentationTests.swift in Sources */ = {isa
 		BUILTINPRESETS1A2B3C4D5E6F /* BuiltInPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BUILTINPRESETS1A2B3C4D5E6F7 /* BuiltInPresets.swift */; };
 		C75862009B5F6B105036E5B7 /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A6BA5D6DB40F25222D224E /* StatusBarController.swift */; };
 		CEACBC45493663E081E4B1FA /* CopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049276EAC4FEBCA2F91F807E /* CopyButton.swift */; };
+		VOICEPANELBUILD01A2B3C4D5E /* VoiceEnrollmentPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = VOICEPANELFILE001A2B3C4D5E /* VoiceEnrollmentPanel.swift */; };
 		COORDFLW01A2B3C4D5E6F /* AppCoordinatorContextFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = COORDFLW02A2B3C4D5E6F /* AppCoordinatorContextFlowTests.swift */; };
 		CTXADAPT01A2B3C4D5E6F /* AppContextAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CTXADAPT02A2B3C4D5E6F /* AppContextAdapter.swift */; };
 		CTXADAPTTEST01A2B3C4D5E6F /* AppContextAdapterRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CTXADAPTTEST02A2B3C4D5E6F /* AppContextAdapterRegistryTests.swift */; };
@@ -364,6 +368,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 		GENLOCMETA01A2B3C4D5E6F0 /* LocalizationMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationMetadata.swift; sourceTree = "<group>"; };
 		GENL10NKEYS01A2B3C4D5E6F0 /* L10nKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10nKeys.swift; sourceTree = "<group>"; };
 		049276EAC4FEBCA2F91F807E /* CopyButton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CopyButton.swift; sourceTree = "<group>"; };
+		VOICEPANELFILE001A2B3C4D5E /* VoiceEnrollmentPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceEnrollmentPanel.swift; sourceTree = "<group>"; };
 		05406A418EF343BAA525028E /* Superduper Dictation.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Superduper Dictation.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FB6B47275B6AF92C5E6FDED /* OnboardingWindowController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingWindowController.swift; sourceTree = "<group>"; };
 		31399FF62DAD4C98BBC616B3 /* TranscriptionRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionRecord.swift; sourceTree = "<group>"; };
@@ -414,6 +419,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 		SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaV13MigrationTests.swift; sourceTree = "<group>"; };
 		GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCalendarServiceTests.swift; sourceTree = "<group>"; };
 		LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMeetingModelServiceTests.swift; sourceTree = "<group>"; };
+		VOICETESTFILE0001A2B3C4D5E /* VoiceEnrollmentControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEnrollmentControllerTests.swift; sourceTree = "<group>"; };
 		TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingTextRedactorTests.swift; sourceTree = "<group>"; };
 		CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributionServiceTests.swift; sourceTree = "<group>"; };
 		MUTEMONFILE01A2B3C4D5E6F /* InputMuteMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMuteMonitor.swift; sourceTree = "<group>"; };
@@ -451,6 +457,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 		B1C2D3E4F5A60718293A4B5C /* AudioDeviceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDeviceManager.swift; sourceTree = "<group>"; };
 		B534B4EDCDB5E72BC73B626F /* ReadyStepView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadyStepView.swift; sourceTree = "<group>"; };
 		B8642B83DE9F73D4803DE666 /* HotkeySetupStepView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HotkeySetupStepView.swift; sourceTree = "<group>"; };
+		VOICESTEPFILE0001A2B3C4D5E /* VoiceEnrollmentStepView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceEnrollmentStepView.swift; sourceTree = "<group>"; };
 		BD0F4D7C7ADA4236A1D28249 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 		HKCONFLICTFILE01A2B3C4D5E6 /* HotkeyConflictChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyConflictChecker.swift; sourceTree = "<group>"; };
 		BDDB99579A8D461A8E66F4C3 /* SuperduperDictation.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SuperduperDictation.entitlements; sourceTree = "<group>"; };
@@ -464,6 +471,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 		CDDC77E732664A859279FEC9 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
 		GCALSVCFILE01A2B3C4D5E6F /* GoogleCalendarService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCalendarService.swift; sourceTree = "<group>"; };
 		LOCALMEETFILE01A2B3C4D5E /* LocalMeetingModelService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMeetingModelService.swift; sourceTree = "<group>"; };
+		VOICEENROLLFILE001A2B3C4D5 /* VoiceEnrollmentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEnrollmentController.swift; sourceTree = "<group>"; };
 		COORDFLW02A2B3C4D5E6F /* AppCoordinatorContextFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCoordinatorContextFlowTests.swift; sourceTree = "<group>"; };
 		CTXADAPT02A2B3C4D5E6F /* AppContextAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContextAdapter.swift; sourceTree = "<group>"; };
 		CTXADAPTTEST02A2B3C4D5E6F /* AppContextAdapterRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContextAdapterRegistryTests.swift; sourceTree = "<group>"; };
@@ -751,6 +759,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				CDDC77E732664A859279FEC9 /* HistoryStore.swift */,
 				GCALSVCFILE01A2B3C4D5E6F /* GoogleCalendarService.swift */,
 				LOCALMEETFILE01A2B3C4D5E /* LocalMeetingModelService.swift */,
+				VOICEENROLLFILE001A2B3C4D5 /* VoiceEnrollmentController.swift */,
 				TRXPRTFILE01A2B3C4D5E6 /* TranscriptExportService.swift */,
 				NOTESTORE1A2B3C4D5E6F71 /* NotesStore.swift */,
 				NOTEAPPLISTENFILE01A2B3 /* NoteAppendListeningState.swift */,
@@ -921,6 +930,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */,
 				GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */,
 				LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */,
+				VOICETESTFILE0001A2B3C4D5E /* VoiceEnrollmentControllerTests.swift */,
 				TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */,
 				CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */,
 				AICFGV2TESTFILE1A2B3C4D5E6F /* SettingsStoreAIConfigTests.swift */,
@@ -1009,6 +1019,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				9C6F7D779229187888C90F48 /* AIEnhancementStepView.swift */,
 				E0396D539B94AA6C8EAAFC8A /* PermissionsStepView.swift */,
 				B8642B83DE9F73D4803DE666 /* HotkeySetupStepView.swift */,
+				VOICESTEPFILE0001A2B3C4D5E /* VoiceEnrollmentStepView.swift */,
 				B534B4EDCDB5E72BC73B626F /* ReadyStepView.swift */,
 			);
 			path = Onboarding;
@@ -1059,6 +1070,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 			children = (
 				FIXEDLAYOUT02A2B3C4D5E6F /* MainContentPageLayout.swift */,
 				049276EAC4FEBCA2F91F807E /* CopyButton.swift */,
+				VOICEPANELFILE001A2B3C4D5E /* VoiceEnrollmentPanel.swift */,
 				SEARCHDROPDOWN01A2B3C4D5E6F /* SearchableDropdown.swift */,
 				NOTECARD01A2B3C4D5E6F71 /* NoteCardView.swift */,
 				MARKDOWN01A2B3C4D5E6F71 /* MarkdownEditor.swift */,
@@ -1369,6 +1381,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				SCHEMAV13TESTBUILD01A2B3C4D5E6F /* SchemaV13MigrationTests.swift in Sources */,
 				GOOGLECALTESTBUILD01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift in Sources */,
 				LOCALMEETTESTBUILD01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift in Sources */,
+				VOICETESTBUILD001A2B3C4D5E /* VoiceEnrollmentControllerTests.swift in Sources */,
 				TRAINREDACTTESTBUILD01A2B3C4D5F /* TrainingTextRedactorTests.swift in Sources */,
 				CONTRIBSVCTESTBUILD01A2B3C4D5EF /* ContributionServiceTests.swift in Sources */,
 				AICFGV2TESTBUILD1A2B3C4D5E6F /* SettingsStoreAIConfigTests.swift in Sources */,
@@ -1457,6 +1470,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				BC44C77F1DDD43BFAD8A88BD /* HistoryStore.swift in Sources */,
 				GCALSVCBUILD01A2B3C4D5E6F /* GoogleCalendarService.swift in Sources */,
 				LOCALMEETBUILD01A2B3C4D5E /* LocalMeetingModelService.swift in Sources */,
+				VOICEENROLLBUILD01A2B3C4D5 /* VoiceEnrollmentController.swift in Sources */,
 				TRXPRTBUILD01A2B3C4D5E6 /* TranscriptExportService.swift in Sources */,
 				TRXDTLACCESSBUILD01A2B3 /* TranscriptionDetailAccess.swift in Sources */,
 				DICTSTORE2A2B3C4D5E6F70 /* DictionaryStore.swift in Sources */,
@@ -1519,6 +1533,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				6EA189DAD2FC954E2AA5B6B3 /* AIEnhancementStepView.swift in Sources */,
 				6E6131CA672EBD7B453B6F24 /* PermissionsStepView.swift in Sources */,
 				232267860F877408134770BC /* HotkeySetupStepView.swift in Sources */,
+				VOICESTEPBUILD001A2B3C4D5E /* VoiceEnrollmentStepView.swift in Sources */,
 				5D84F939724532CB7B75F459 /* ReadyStepView.swift in Sources */,
 				70CE9E64F744FED2830FD930 /* Icons.swift in Sources */,
 				THEMEMODELSBUILD01A2B3C4D5E6F /* ThemeModels.swift in Sources */,
@@ -1563,6 +1578,7 @@ MODELSPRESENTBUILD01A2B3C4 /* ModelsPresentation.swift in Sources */,
 				VOCABPACKSECTIONBUILD01 /* VocabularyPacksSection.swift in Sources */,
 				FIXEDLAYOUT01A2B3C4D5E6F /* MainContentPageLayout.swift in Sources */,
 				CEACBC45493663E081E4B1FA /* CopyButton.swift in Sources */,
+				VOICEPANELBUILD01A2B3C4D5E /* VoiceEnrollmentPanel.swift in Sources */,
 				NOTESVIEW1A2B3C4D5E6F70 /* NotesView.swift in Sources */,
 				NOTECARD01A2B3C4D5E6F70 /* NoteCardView.swift in Sources */,
 				NOTEEDIT01A2B3C4D5E6F70 /* NoteEditorWindow.swift in Sources */,

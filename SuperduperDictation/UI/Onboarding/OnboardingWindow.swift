@@ -13,8 +13,9 @@ enum OnboardingStep: Int, CaseIterable {
     case modelDownload
     case permissions
     case hotkeySetup
+    case voice
     case ready
-    
+
     var title: String {
         switch self {
         case .welcome: return "Welcome"
@@ -22,13 +23,14 @@ enum OnboardingStep: Int, CaseIterable {
         case .modelDownload: return "Downloading"
         case .permissions: return "Permissions"
         case .hotkeySetup: return "Hotkeys"
+        case .voice: return "Your Voice"
         case .ready: return "Ready"
         }
     }
-    
+
     var canSkip: Bool {
         switch self {
-        case .hotkeySetup: return true
+        case .hotkeySetup, .voice: return true
         default: return false
         }
     }
@@ -109,6 +111,7 @@ struct OnboardingWindow: View {
     var modelManager: ModelManager
     var transcriptionService: TranscriptionService
     let permissionManager: PermissionManager
+    let voiceEnrollment: VoiceEnrollmentController
     let onComplete: () -> Void
     let onPreferredContentSizeChange: (CGSize) -> Void
     let onStepChange: (OnboardingStep) -> Void
@@ -135,7 +138,8 @@ struct OnboardingWindow: View {
         case .modelDownload: return nil
         case .permissions: return .modelSelection
         case .hotkeySetup: return .permissions
-        case .ready: return .hotkeySetup
+        case .voice: return .hotkeySetup
+        case .ready: return .voice
         }
     }
 
@@ -249,11 +253,18 @@ struct OnboardingWindow: View {
             case .hotkeySetup:
                 HotkeySetupStepView(
                     settings: settings,
-                    onContinue: { goToStep(.ready) },
-                    onSkip: { goToStep(.ready) }
+                    onContinue: { goToStep(.voice) },
+                    onSkip: { goToStep(.voice) }
                 )
                 .transition(stepTransition)
-                
+
+            case .voice:
+                VoiceEnrollmentStepView(
+                    controller: voiceEnrollment,
+                    onContinue: { goToStep(.ready) }
+                )
+                .transition(stepTransition)
+
             case .ready:
                 ReadyStepView(
                     settings: settings,
@@ -321,6 +332,7 @@ struct OnboardingWindow_Previews: PreviewProvider {
             modelManager: PreviewModelManagerWindow(),
             transcriptionService: TranscriptionService(),
             permissionManager: PermissionManager(),
+            voiceEnrollment: .preview,
             onComplete: {},
             onPreferredContentSizeChange: { _ in },
             onStepChange: { _ in }

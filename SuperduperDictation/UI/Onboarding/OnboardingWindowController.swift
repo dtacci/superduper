@@ -18,6 +18,7 @@ final class OnboardingWindowController {
         modelManager: ModelManager,
         transcriptionService: TranscriptionService,
         permissionManager: PermissionManager,
+        voiceEnrollment: VoiceEnrollmentController,
         onComplete: @escaping () -> Void
     ) {
         guard window == nil else {
@@ -32,6 +33,7 @@ final class OnboardingWindowController {
             modelManager: modelManager,
             transcriptionService: transcriptionService,
             permissionManager: permissionManager,
+            voiceEnrollment: voiceEnrollment,
             onComplete: { [weak self] in
                 self?.closeOnboarding()
                 onComplete()

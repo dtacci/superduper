@@ -73,6 +73,7 @@ final class SpeakerIdentityService: SpeakerIdentityManaging {
     enum SpeakerIdentityError: Error, LocalizedError {
         case fetchFailed(String)
         case saveFailed(String)
+        case notEnoughSpeech
 
         var errorDescription: String? {
             switch self {
@@ -80,9 +81,17 @@ final class SpeakerIdentityService: SpeakerIdentityManaging {
                 return "Failed to fetch speaker identities: \(message)"
             case .saveFailed(let message):
                 return "Failed to save speaker identities: \(message)"
+            case .notEnoughSpeech:
+                return "That recording didn't have enough clear speech. Try again a little closer to the microphone."
             }
         }
     }
+
+    /// "Record your voice" evidence is stored under this ID, so recording again
+    /// replaces it instead of piling up next to it.
+    static let voiceEnrollmentRecordID = UUID(uuidString: "6C1E0B8E-5F7B-4E35-9A0D-2B7C4F1E9D31")!
+    /// Clear speech a voice recording needs before it may train your profile.
+    static let minimumEnrollmentSpeechSeconds: TimeInterval = 6
 
     enum EvidenceSource: String {
         case dictation
@@ -256,6 +265,39 @@ final class SpeakerIdentityService: SpeakerIdentityManaging {
         } catch {
             throw SpeakerIdentityError.saveFailed(error.localizedDescription)
         }
+    }
+
+    /// Trains your own voice profile from a read-aloud recording, replacing any earlier
+    /// one. Only the speaker with the most speech counts, so a voice in the background
+    /// can't train your profile.
+    /// - Returns: seconds of speech learned.
+    @discardableResult
+    func enrollCurrentUserVoice(segments: [DiarizedTranscriptSegment]) throws -> TimeInterval {
+        try ensureCurrentEmbeddingSpace()
+        let usable = Self.dominantSpeakerSegments(segments).filter(isEligibleForLearning)
+        let speechSeconds = usable.reduce(0) { $0 + ($1.endTime - $1.startTime) }
+        guard speechSeconds >= Self.minimumEnrollmentSpeechSeconds else {
+            throw SpeakerIdentityError.notEnoughSpeech
+        }
+        try removeTrainingEvidence(for: Self.voiceEnrollmentRecordID)
+        try learnFromDictation(recordID: Self.voiceEnrollmentRecordID, segments: usable)
+        return speechSeconds
+    }
+
+    func hasEnrolledVoice() throws -> Bool {
+        try hasTrainingEvidence(for: Self.voiceEnrollmentRecordID)
+    }
+
+    /// Segments of the speaker with the most total speech.
+    static func dominantSpeakerSegments(_ segments: [DiarizedTranscriptSegment]) -> [DiarizedTranscriptSegment] {
+        let durations = Dictionary(
+            segments.map { ($0.speakerId, $0.endTime - $0.startTime) },
+            uniquingKeysWith: +
+        )
+        guard let dominant = durations.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key else {
+            return []
+        }
+        return segments.filter { $0.speakerId == dominant }
     }
 
     func hasTrainingEvidence(for recordID: UUID) throws -> Bool {
