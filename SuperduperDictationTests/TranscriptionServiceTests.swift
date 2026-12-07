@@ -1750,6 +1750,57 @@ struct TranscriptionServiceTests {
         return buffer
     }
 
+    // A dictation saved as a meeting gets call audio only from the conversion on.
+    // Before that the microphone may have heard everyone, so it must not all be "Me",
+    // nor take the one-on-one attendee's name.
+    @Test func microphoneBeforeCallAudioJoinedIsDiarizedOnItsOwn() async throws {
+        let engine = MockTimedTranscriptionEngine(wordsPerCall: [
+            [
+                TimedWord(text: "hello", startTime: 1.0, endTime: 1.4, confidence: 1),
+                TimedWord(text: "hi", startTime: 2.0, endTime: 2.4, confidence: 1),
+                TimedWord(text: "update", startTime: 12.0, endTime: 12.4, confidence: 1),
+            ],
+            [TimedWord(text: "sounds", startTime: 15.0, endTime: 15.4, confidence: 1)],
+        ])
+        let first = Speaker(id: "S1", label: "Speaker 1")
+        let second = Speaker(id: "S2", label: "Speaker 2")
+        let diarizer = SequencedSpeakerDiarizer(results: [
+            // Call track first, then the microphone before the call joined.
+            DiarizationResult(
+                segments: [SpeakerSegment(speaker: first, startTime: 14.5, endTime: 16.0, confidence: 1)],
+                speakers: [first],
+                audioDuration: 20
+            ),
+            DiarizationResult(
+                segments: [
+                    SpeakerSegment(speaker: first, startTime: 0.8, endTime: 1.6, confidence: 1),
+                    SpeakerSegment(speaker: second, startTime: 1.8, endTime: 2.6, confidence: 1),
+                ],
+                speakers: [first, second],
+                audioDuration: 10
+            ),
+        ])
+        let service = TranscriptionService(engineFactory: { _ in engine }, diarizerFactory: { diarizer })
+        try await service.loadModel(modelName: "tiny", provider: .whisperKit)
+
+        let output = try await service.transcribeMeeting(
+            sources: MeetingAudioSources(
+                microphone: makeFloatAudioData(seconds: 20),
+                system: makeFloatAudioData(seconds: 20),
+                mixed: makeFloatAudioData(seconds: 20),
+                callAudioStartSeconds: 10
+            ),
+            options: TranscriptionOptions(),
+            expectedSpeakerCount: nil,
+            callParticipantName: "Priya"
+        )
+
+        let labels = (output.diarizedSegments ?? []).map { "\($0.text)=\($0.speakerLabel)" }
+        #expect(labels == ["hello=Speaker 1", "hi=Speaker 2", "update=Me", "sounds=Priya"])
+        // Only the ten seconds before the call joined were diarized from the microphone.
+        #expect(diarizer.sampleCounts == [20 * 16_000, 10 * 16_000])
+    }
+
     private func makeFloatAudioData(seconds: TimeInterval, sampleRate: Int = 16_000) -> Data {
         let frameCount = max(1, Int(seconds * TimeInterval(sampleRate)))
         let samples = Array(repeating: Float(0.1), count: frameCount)
@@ -1951,6 +2002,52 @@ private final class MockSpeakerDiarizer: SpeakerDiarizer {
     }
 
     // Anonymous diarization intentionally has no known-speaker registration APIs.
+}
+
+/// Word-timed engine returning one word list per call, in call order.
+private final class MockTimedTranscriptionEngine: TimedTranscriptionEngine {
+    private(set) var state: TranscriptionEngineState = .unloaded
+    private var wordsPerCall: [[TimedWord]]
+
+    init(wordsPerCall: [[TimedWord]]) {
+        self.wordsPerCall = wordsPerCall
+    }
+
+    func loadModel(path: String) async throws { state = .ready }
+    func loadModel(name: String, downloadBase: URL?) async throws { state = .ready }
+
+    func transcribe(audioData: Data, options: TranscriptionOptions) async throws -> String {
+        try await transcribeWords(audioData: audioData, options: options).map(\.text).joined(separator: " ")
+    }
+
+    func transcribeWords(audioData: Data, options: TranscriptionOptions) async throws -> [TimedWord] {
+        wordsPerCall.isEmpty ? [] : wordsPerCall.removeFirst()
+    }
+
+    func detectLanguage(samples: [Float], sampleRate: Int) async throws -> AppLanguage? { nil }
+    func unloadModel() async { state = .unloaded }
+}
+
+/// Diarizer returning one result per call, in call order, and recording what it was given.
+private final class SequencedSpeakerDiarizer: SpeakerDiarizer {
+    private(set) var state: SpeakerDiarizerState = .unloaded
+    let mode: DiarizationMode = .offline
+    private var results: [DiarizationResult]
+    private(set) var sampleCounts: [Int] = []
+
+    init(results: [DiarizationResult]) {
+        self.results = results
+    }
+
+    func loadModels() async throws { state = .ready }
+    func unloadModels() async { state = .unloaded }
+
+    func diarize(samples: [Float], sampleRate: Int, options: DiarizationOptions) async throws -> DiarizationResult {
+        sampleCounts.append(samples.count)
+        return results.isEmpty
+            ? DiarizationResult(segments: [], speakers: [], audioDuration: 0)
+            : results.removeFirst()
+    }
 }
 
 @MainActor
@@ -2432,6 +2529,34 @@ struct MeetingTranscriptAssemblerTests {
                   MeetingTranscriptAssembler.Turn(speakerKey: "me", startTime: 10, endTime: 12, text: "c")]
         let them = [MeetingTranscriptAssembler.Turn(speakerKey: "S1", startTime: 4, endTime: 9, text: "b")]
         #expect(MeetingTranscriptAssembler.merged([me, them]).map(\.text) == ["a", "b", "c"])
+    }
+}
+
+@Suite
+struct MeetingCallStartSplitTests {
+    @Test func wordsSplitAtTheMomentCallAudioJoined() {
+        let words = [
+            TimedWord(text: "early", startTime: 1, endTime: 2, confidence: 1),
+            TimedWord(text: "edge", startTime: 9.8, endTime: 10.4, confidence: 1),
+            TimedWord(text: "late", startTime: 12, endTime: 13, confidence: 1),
+        ]
+        let split = MeetingTranscriptAssembler.split(words, atCallStart: 10)
+        #expect(split.beforeCall.map(\.text) == ["early"])
+        #expect(split.withCall.map(\.text) == ["edge", "late"])
+        #expect(MeetingTranscriptAssembler.split(words, atCallStart: nil).withCall == words)
+    }
+
+    @Test func namespacedSegmentsKeepTimingAndVoice() {
+        let segment = SpeakerSegment(
+            speaker: Speaker(id: "S1", label: "Speaker 1", embedding: [0.5]),
+            startTime: 1,
+            endTime: 2,
+            confidence: 0.9
+        )
+        let namespaced = MeetingTranscriptAssembler.namespaced([segment], prefix: "before-call:")
+        #expect(namespaced.first?.speaker.id == "before-call:S1")
+        #expect(namespaced.first?.speaker.embedding == [0.5])
+        #expect(namespaced.first?.startTime == 1)
     }
 }
 

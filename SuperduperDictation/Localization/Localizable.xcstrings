@@ -108098,6 +108098,198 @@
         }
       }
     },
+    "meeting_release_saving_dictation_as_meeting_with_call": {
+      "comment": "Saving this recording as a meeting, now with the call audio. Stop it the usual way.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
+          }
+        }
+      }
+    },
     "meeting_release_scheduled": {
       "comment": "Scheduled",
       "extractionState": "manual",

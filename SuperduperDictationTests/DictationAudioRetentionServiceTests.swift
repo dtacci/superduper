@@ -783,17 +783,17 @@ struct DictationRecoveryStoreTests {
         #expect(try restarted.session(id: session.id).state == .failed)
     }
 
-    @Test func onlyRecordingOrProcessingSessionsResumeAutomatically() throws {
+    @Test func restartOnlyAutomaticallyResumesUnfinishedSessions() throws {
         let (sut, root) = try makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let base = Date(timeIntervalSince1970: 1_700_000_000)
-        let recording = try sut.begin(startedAt: base)
-        let processing = try sut.begin(startedAt: base.addingTimeInterval(1))
-        let failed = try sut.begin(startedAt: base.addingTimeInterval(2))
-        let canceled = try sut.begin(startedAt: base.addingTimeInterval(3))
+        let recording = try sut.begin(startedAt: Date(timeIntervalSince1970: 1))
+        let processing = try sut.begin(startedAt: Date(timeIntervalSince1970: 2))
+        let failed = try sut.begin(startedAt: Date(timeIntervalSince1970: 3))
+        let canceled = try sut.begin(startedAt: Date(timeIntervalSince1970: 4))
+        let empty = try sut.begin()
         for session in [recording, processing, failed, canceled] {
-            try Data(repeating: 6, count: 32).write(to: sut.audioURL(for: session.id))
+            try Data(repeating: 0, count: 64).write(to: sut.audioURL(for: session.id))
         }
         try sut.markProcessing(id: processing.id)
         try sut.markFailed(id: failed.id, message: "No speech was detected.")
@@ -801,25 +801,14 @@ struct DictationRecoveryStoreTests {
 
         let restarted = DictationRecoveryStore(directoryURL: root)
         #expect(restarted.interruptedSessions().map(\.id) == [recording.id, processing.id])
-        #expect(restarted.recoverableSessions(includeCanceled: false).map(\.id).contains(failed.id))
-    }
+        #expect(restarted.recoverableSessions().map(\.id) == [recording.id, processing.id, failed.id, canceled.id])
+        #expect(!restarted.hasAudio(id: empty.id))
 
-    @Test func failedAutomaticResumeIsNotRetriedOnNextLaunch() throws {
-        // A silent recording used to fail with "no speech" on every launch, and each
-        // retry raced the user's first dictation; the backlog only ever grew.
-        let (sut, root) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let session = try sut.begin()
-        try Data(repeating: 8, count: 32).write(to: sut.audioURL(for: session.id))
-        #expect(sut.interruptedSessions().map(\.id) == [session.id])
-
-        try sut.markProcessing(id: session.id)
-        try sut.markFailed(id: session.id, message: "No speech was detected in the recovered audio.")
-
-        let restarted = DictationRecoveryStore(directoryURL: root)
-        #expect(restarted.interruptedSessions().isEmpty)
-        #expect(restarted.hasAudio(id: session.id))
+        // Once automatic recovery fails, the next launch must not repeat it.
+        try restarted.markFailed(id: processing.id, message: "No speech was detected.")
+        let nextLaunch = DictationRecoveryStore(directoryURL: root)
+        #expect(nextLaunch.interruptedSessions().map(\.id) == [recording.id])
+        #expect(try nextLaunch.audioData(id: processing.id).count == 64)
     }
 
     @Test func completeDeletesOnlyRequestedWorkspace() throws {

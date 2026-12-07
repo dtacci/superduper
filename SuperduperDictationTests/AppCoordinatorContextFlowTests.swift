@@ -304,6 +304,23 @@ struct AppCoordinatorContextFlowTests {
         )
     }
 
+    @Test func convertedMeetingReadsItsTracksFromTheRecoveryFolderOnlyWithCallAudio() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("superduper-tracks-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meeting = root.appendingPathComponent("meeting", isDirectory: true)
+        let recovery = root.appendingPathComponent("recovery", isDirectory: true)
+        try FileManager.default.createDirectory(at: meeting, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: recovery, withIntermediateDirectories: true)
+
+        // Microphone only: the conversion keeps its mixed-only path.
+        #expect(AppCoordinator.meetingTrackDirectory(meetingWorkspaceURL: meeting, adoptedRecoveryWorkspaceURL: recovery) == meeting)
+
+        try Data([0, 0, 0, 0]).write(to: recovery.appendingPathComponent(MeetingAudioSources.systemTrackFileName))
+        #expect(AppCoordinator.meetingTrackDirectory(meetingWorkspaceURL: meeting, adoptedRecoveryWorkspaceURL: recovery) == recovery)
+        #expect(AppCoordinator.meetingTrackDirectory(meetingWorkspaceURL: meeting, adoptedRecoveryWorkspaceURL: nil) == meeting)
+    }
+
     @Test func recoveredAudioProcessingWaitsForEveryLivePipelineStage() {
         // Recovery shares resetProcessingState with live dictation. Starting it while a
         // recording was starting or running let its cleanup clear recordingStartTime,

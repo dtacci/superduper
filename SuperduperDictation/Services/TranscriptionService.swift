@@ -22,6 +22,10 @@ struct MeetingAudioSources: Sendable {
     let microphone: Data?
     let system: Data?
     let mixed: Data
+    /// When the call track joined a recording that began as microphone-only (a
+    /// dictation saved as a meeting). Before this point only the microphone heard
+    /// anything. Nil when both tracks were recorded from the start.
+    var callAudioStartSeconds: TimeInterval? = nil
 
     static let microphoneTrackFileName = "capture-microphone.pcm"
     static let systemTrackFileName = "capture-system.pcm"
@@ -33,7 +37,8 @@ struct MeetingAudioSources: Sendable {
         workspaceURL: URL?,
         mixed: Data,
         microphoneHealth: MeetingAudioSourceHealth?,
-        systemAudioHealth: MeetingAudioSourceHealth?
+        systemAudioHealth: MeetingAudioSourceHealth?,
+        callAudioStartSeconds: TimeInterval? = nil
     ) -> MeetingAudioSources {
         func track(_ fileName: String, health: MeetingAudioSourceHealth?) -> Data? {
             guard let url = workspaceURL?.appendingPathComponent(fileName),
@@ -53,7 +58,8 @@ struct MeetingAudioSources: Sendable {
         return MeetingAudioSources(
             microphone: track(microphoneTrackFileName, health: microphoneHealth),
             system: track(systemTrackFileName, health: systemAudioHealth),
-            mixed: mixed
+            mixed: mixed,
+            callAudioStartSeconds: callAudioStartSeconds
         )
     }
 
@@ -655,6 +661,7 @@ class TranscriptionService {
                     engine: timedEngine,
                     microphone: microphone,
                     system: system,
+                    callAudioStartSeconds: sources.callAudioStartSeconds,
                     options: options,
                     expectedSpeakerCount: expectedSpeakerCount,
                     callParticipantName: callParticipantName,
@@ -696,6 +703,7 @@ class TranscriptionService {
         engine: any TimedTranscriptionEngine,
         microphone: Data,
         system: Data,
+        callAudioStartSeconds: TimeInterval?,
         options: TranscriptionOptions,
         expectedSpeakerCount: Int?,
         callParticipantName: String?,
@@ -718,13 +726,41 @@ class TranscriptionService {
         )
         reportOverallProgress(fractionCompleted: 0.9, startedAt: startedAt, handler: progressHandler)
 
+        // Before call audio joined a dictation saved as a meeting, the microphone may
+        // have heard everyone through the speakers. Diarize that stretch on its own
+        // rather than labeling all of it as you.
+        let splitMicrophoneWords = MeetingTranscriptAssembler.split(microphoneWords, atCallStart: callAudioStartSeconds)
+        var beforeCallTurns: [MeetingTranscriptAssembler.Turn] = []
+        var beforeCallSegments: [SpeakerSegment] = []
+        if let callAudioStartSeconds, !splitMicrophoneWords.beforeCall.isEmpty {
+            let beforeCallByteCount = min(
+                microphone.count,
+                Int(callAudioStartSeconds * 16_000) * MemoryLayout<Float>.size
+            )
+            let segments = try await diarizeMeetingTrackBestEffort(
+                audioData: microphone.prefix(beforeCallByteCount),
+                expectedSpeakerCount: expectedSpeakerCount
+            )
+            beforeCallSegments = MeetingTranscriptAssembler.namespaced(
+                segments,
+                prefix: MeetingTranscriptAssembler.beforeCallKeyPrefix
+            )
+            let keys = MeetingTranscriptAssembler
+                .assignSpeakers(to: splitMicrophoneWords.beforeCall, segments: beforeCallSegments, maximumDistance: .infinity)
+                .map { $0 ?? MeetingTranscriptAssembler.beforeCallKeyPrefix + Self.meetingUnattributedSpeakerKey }
+            beforeCallTurns = MeetingTranscriptAssembler.turns(words: splitMicrophoneWords.beforeCall, speakerKeys: keys)
+            Log.transcription.info(
+                "Call audio joined at \(String(format: "%.1f", callAudioStartSeconds))s; diarized the microphone before it on its own"
+            )
+        }
+
         let keptMicrophoneWords = MeetingTranscriptAssembler.removeEchoes(
-            from: microphoneWords,
+            from: splitMicrophoneWords.withCall,
             matching: systemWords
         )
-        if keptMicrophoneWords.count < microphoneWords.count {
+        if keptMicrophoneWords.count < splitMicrophoneWords.withCall.count {
             Log.transcription.info(
-                "Dropped \(microphoneWords.count - keptMicrophoneWords.count) microphone words that were call audio picked up from the speakers"
+                "Dropped \(splitMicrophoneWords.withCall.count - keptMicrophoneWords.count) microphone words that were call audio picked up from the speakers"
             )
         }
 
@@ -744,8 +780,8 @@ class TranscriptionService {
         let systemTurns = MeetingTranscriptAssembler.turns(words: systemWords, speakerKeys: systemKeys)
 
         return makeMeetingTranscriptionOutput(
-            turns: MeetingTranscriptAssembler.merged([microphoneTurns, systemTurns]),
-            diarizedSegments: systemSegments,
+            turns: MeetingTranscriptAssembler.merged([beforeCallTurns, microphoneTurns, systemTurns]),
+            diarizedSegments: systemSegments + beforeCallSegments,
             callParticipantName: callParticipantName
         )
     }
@@ -839,7 +875,9 @@ class TranscriptionService {
                 profileID = SpeakerIdentityService.currentUserProfileID
             } else {
                 let match = identityMatchesByID[turn.speakerKey]
-                if let callParticipantName {
+                // Before call audio joined, the microphone held you as well as them.
+                let isBeforeCall = turn.speakerKey.hasPrefix(MeetingTranscriptAssembler.beforeCallKeyPrefix)
+                if let callParticipantName, !isBeforeCall {
                     // The invite says who's on the other end; a voice match only adds
                     // their profile when it agrees.
                     speakerLabel = callParticipantName

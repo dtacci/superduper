@@ -154,6 +154,44 @@ enum MeetingTranscriptAssembler {
         let text: String
     }
 
+    /// Key prefix for speakers diarized from the microphone before call audio joined a
+    /// dictation saved as a meeting. Keeps them apart from call-track speakers, whose
+    /// diarizer IDs would otherwise collide, and from the one-on-one attendee label.
+    static let beforeCallKeyPrefix = "before-call:"
+
+    /// Microphone words heard before the call track joined, and the rest.
+    static func split(
+        _ words: [TimedWord],
+        atCallStart callStart: TimeInterval?
+    ) -> (beforeCall: [TimedWord], withCall: [TimedWord]) {
+        guard let callStart, callStart > 0 else { return ([], words) }
+        var beforeCall: [TimedWord] = []
+        var withCall: [TimedWord] = []
+        for word in words {
+            if word.midpoint < callStart {
+                beforeCall.append(word)
+            } else {
+                withCall.append(word)
+            }
+        }
+        return (beforeCall, withCall)
+    }
+
+    static func namespaced(_ segments: [SpeakerSegment], prefix: String) -> [SpeakerSegment] {
+        segments.map { segment in
+            SpeakerSegment(
+                speaker: Speaker(
+                    id: prefix + segment.speaker.id,
+                    label: segment.speaker.label,
+                    embedding: segment.speaker.embedding
+                ),
+                startTime: segment.startTime,
+                endTime: segment.endTime,
+                confidence: segment.confidence
+            )
+        }
+    }
+
     /// Every word goes to the most frequent diarized speaker. Used when the call track
     /// is known to hold one person, so over-split voices become that one person.
     static func collapsingToDominantSpeaker(_ keys: [String], unattributedKey: String) -> [String] {
