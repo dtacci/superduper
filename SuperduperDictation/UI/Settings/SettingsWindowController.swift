@@ -124,6 +124,7 @@ final class SettingsWindowController: NSWindowController {
     private let updateService: UpdateService
     private let meetingsState: MeetingsFeatureState
     private var googleCalendarActions: GoogleCalendarSetupActions
+    private var voiceEnrollment: VoiceEnrollmentController?
     private let windowModel = SettingsWindowModel()
     private var settingsObservation: AnyCancellable?
     private var tabObservation: AnyCancellable?
@@ -167,6 +168,10 @@ final class SettingsWindowController: NSWindowController {
         googleCalendarActions = actions
     }
 
+    func configureVoiceEnrollment(_ controller: VoiceEnrollmentController) {
+        voiceEnrollment = controller
+    }
+
     func show(tab: SettingsTab = .general) {
         ensureWindow()
         repairWindowSizeIfNeeded()
@@ -199,7 +204,9 @@ final class SettingsWindowController: NSWindowController {
             meetingsState: meetingsState,
             googleCalendarActions: googleCalendarActions
         )
-        let hostingController = NSHostingController(rootView: AnyView(rootView))
+        let hostingController = NSHostingController(
+            rootView: AnyView(rootView.environment(\.voiceEnrollment, voiceEnrollment))
+        )
 
         let window = SettingsWindow(
             contentRect: NSRect(
