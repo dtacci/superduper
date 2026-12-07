@@ -100,6 +100,81 @@ struct AudioRecorderTests {
         #expect(fixture.sut.lastMeetingSourceHealth?.bothEmpty == false)
     }
 
+    @Test func attachSystemAudioJoinsARunningMicrophoneRecording() async throws {
+        let fixture = try makeFixture()
+        let microphoneBuffer = try #require(
+            MockAudioCaptureBackend.makeSynthesizedBuffer(format: fixture.mockBackend.targetFormat)
+        )
+        fixture.mockBackend.simulatedBuffers = [microphoneBuffer]
+        fixture.mockSystemBackend.simulatedBuffers = [try #require(
+            MockAudioCaptureBackend.makeSynthesizedBuffer(format: fixture.mockSystemBackend.targetFormat)
+        )]
+
+        try await fixture.sut.startRecording()
+        fixture.mockBackend.capturedOnBuffer?(microphoneBuffer)
+        try await fixture.sut.attachSystemAudio()
+        // The microphone keeps the callbacks it started with; its levels still count.
+        fixture.mockBackend.capturedOnAudioLevel?(0.6)
+        fixture.mockSystemBackend.capturedOnAudioLevel?(0.4)
+        let data = try await fixture.sut.stopRecording()
+
+        #expect(fixture.mockPermission.requestSystemAudioPermissionCallCount == 1)
+        #expect(fixture.mockBackend.startCaptureCallCount == 1)
+        #expect(fixture.mockSystemBackend.startCaptureCallCount == 1)
+        #expect(fixture.mockSystemBackend.leadingAlignmentHostSeconds != nil)
+        #expect(!data.isEmpty)
+        #expect(fixture.sut.lastMeetingSourceHealth?.microphone == .healthy)
+        #expect(fixture.sut.lastMeetingSourceHealth?.systemAudio == .healthy)
+        #expect(fixture.sut.lastCallAudioJoinOffset != nil)
+
+        // The next recording starts clean.
+        try await fixture.sut.startRecording()
+        _ = try await fixture.sut.stopRecording()
+        #expect(fixture.sut.lastCallAudioJoinOffset == nil)
+    }
+
+    @Test func attachSystemAudioRequiresAMicrophoneOnlyRecording() async throws {
+        let fixture = try makeFixture()
+        await #expect(throws: AudioRecorderError.self) {
+            try await fixture.sut.attachSystemAudio()
+        }
+
+        try await fixture.sut.startRecording(configuration: .init(mode: .microphoneAndSystemAudio))
+        await #expect(throws: AudioRecorderError.self) {
+            try await fixture.sut.attachSystemAudio()
+        }
+        #expect(fixture.mockSystemBackend.startCaptureCallCount == 1)
+    }
+
+    @Test func deniedCallAudioPermissionKeepsTheMicrophoneRecording() async throws {
+        let fixture = try makeFixture()
+        fixture.mockPermission.grantSystemAudioPermission = false
+        try await fixture.sut.startRecording()
+
+        await #expect(throws: AudioRecorderError.self) {
+            try await fixture.sut.attachSystemAudio()
+        }
+
+        #expect(fixture.sut.isRecording)
+        #expect(fixture.mockSystemBackend.startCaptureCallCount == 0)
+        _ = try await fixture.sut.stopRecording()
+        #expect(fixture.sut.lastMeetingSourceHealth == nil)
+    }
+
+    @Test func failedCallAudioStartLeavesNoAlignmentForTheNextRecording() async throws {
+        let fixture = try makeFixture()
+        fixture.mockSystemBackend.shouldThrowOnStart = AudioRecorderError.engineStartFailed("tap failed")
+        try await fixture.sut.startRecording()
+
+        await #expect(throws: AudioRecorderError.self) {
+            try await fixture.sut.attachSystemAudio()
+        }
+
+        #expect(fixture.sut.isRecording)
+        #expect(fixture.mockSystemBackend.leadingAlignmentHostSeconds == nil)
+        #expect(fixture.mockBackend.cancelCaptureCallCount == 0)
+    }
+
     @Test func mixedRecordingMarksBothEmptyWithoutDiscardingStopResult() async throws {
         let fixture = try makeFixture()
         try await fixture.sut.startRecording(configuration: .init(mode: .microphoneAndSystemAudio))
@@ -1238,6 +1313,19 @@ struct SystemAudioCaptureHelperTests {
             targetSampleRate: 16_000
         )
         #expect(frames == Int(SystemAudioTapCaptureBackend.maximumGapFillSeconds * 16_000))
+    }
+
+    @Test func leadingGapCanCoverTheRecordingBeforeCallAudioJoined() {
+        guard #available(macOS 14.2, *) else { return }
+        // Call audio attached 45 minutes into a dictation pads all 45 minutes, past
+        // the cap that guards ordinary gaps against bogus timestamps.
+        let frames = SystemAudioTapCaptureBackend.silenceFramesToInsert(
+            expectedHostSeconds: 0,
+            actualHostSeconds: 45 * 60,
+            targetSampleRate: 16_000,
+            maximumGapSeconds: AudioRecordingLimits.maximumASRDuration
+        )
+        #expect(frames == 45 * 60 * 16_000)
     }
 
     @Test func exactZerosAreNotAnAudibleSignal() throws {

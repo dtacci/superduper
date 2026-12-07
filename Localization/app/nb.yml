@@ -87,6 +87,7 @@ meeting_release:
   save_notes: "Save notes"
   save_speaker_labels: "Save speaker labels"
   saving_dictation_as_meeting: "Saving this recording as a meeting. Stop it the usual way. Tip: start calls with the meeting shortcut to also capture the other participants."
+  saving_dictation_as_meeting_with_call: "Saving this recording as a meeting, now with the call audio. Stop it the usual way."
   scheduled: "Scheduled"
   screen_locked_copied: "Your Mac was locked, so the transcript was copied to the clipboard instead of pasted."
   select_meeting: "Select a meeting"

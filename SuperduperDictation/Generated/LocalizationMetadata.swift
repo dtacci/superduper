@@ -2181,6 +2181,7 @@ enum LocalizationMetadata {
         "Saved": "saved",
         "Saved as Note": "saved_as_note",
         "Saved transcription": "saved_transcription",
+        "Saving this recording as a meeting, now with the call audio. Stop it the usual way.": "meeting_release_saving_dictation_as_meeting_with_call",
         "Saving this recording as a meeting. Stop it the usual way. Tip: start calls with the meeting shortcut to also capture the other participants.": "meeting_release_saving_dictation_as_meeting",
         "Scheduled": "meeting_release_scheduled",
         "Search": "app_misc_search",
