@@ -185,6 +185,9 @@ protocol AudioCaptureBackend: AnyObject {
     /// When set, the ASR spool is written directly into this durable meeting
     /// workspace and is not removed during finalization or failure cleanup.
     var persistentSpoolDirectoryURL: URL? { get set }
+    /// Host time (seconds) the next capture's track should start from. A capture that
+    /// joins a recording late pads its start with silence back to this point. One-shot.
+    var leadingAlignmentHostSeconds: Double? { get set }
     var meetingSourceHealth: MeetingAudioSourceHealthSnapshot? { get }
     var systemAudioSignal: SystemAudioSignalSnapshot? { get }
 
@@ -212,6 +215,12 @@ extension AudioCaptureBackend {
     func collectNativeAudio() -> AudioCaptureNativeAudio? { nil }
 
     var persistentSpoolDirectoryURL: URL? {
+        get { nil }
+        set {}
+    }
+
+    // Only the system-audio tap can join a running recording.
+    var leadingAlignmentHostSeconds: Double? {
         get { nil }
         set {}
     }
@@ -2184,6 +2193,9 @@ final class SystemAudioTapCaptureBackend: AudioCaptureBackend {
 
     // Callback-queue state.
     private var nextExpectedHostSeconds: Double?
+    /// The first gap fills back to `leadingAlignmentHostSeconds`, which can be longer
+    /// than an ordinary callback gap.
+    private var isLeadingGapPending = false
 
     // Guarded by `signalLock`.
     private var capturedFrameCount = 0
@@ -2191,6 +2203,7 @@ final class SystemAudioTapCaptureBackend: AudioCaptureBackend {
 
     private(set) var isCapturing = false
     var persistentSpoolDirectoryURL: URL?
+    var leadingAlignmentHostSeconds: Double?
 
     var targetFormat: AVAudioFormat {
         if targetFormatStorage.sampleRate == 0 ||
@@ -2309,7 +2322,12 @@ final class SystemAudioTapCaptureBackend: AudioCaptureBackend {
         }
         destroyCaptureObjects()
         audioConverter.reset()
-        callbackQueue.sync { nextExpectedHostSeconds = nil }
+        let leadingAlignment = leadingAlignmentHostSeconds
+        leadingAlignmentHostSeconds = nil
+        callbackQueue.sync {
+            nextExpectedHostSeconds = leadingAlignment
+            isLeadingGapPending = leadingAlignment != nil
+        }
         signalLock.withLock {
             capturedFrameCount = 0
             hasAudibleSignal = false
@@ -2541,8 +2559,12 @@ final class SystemAudioTapCaptureBackend: AudioCaptureBackend {
             let gapFrames = Self.silenceFramesToInsert(
                 expectedHostSeconds: nextExpectedHostSeconds,
                 actualHostSeconds: hostSeconds,
-                targetSampleRate: targetFormat.sampleRate
+                targetSampleRate: targetFormat.sampleRate,
+                maximumGapSeconds: isLeadingGapPending
+                    ? AudioRecordingLimits.maximumASRDuration
+                    : Self.maximumGapFillSeconds
             )
+            isLeadingGapPending = false
             if gapFrames > 0 {
                 if audioStorage.enqueueSilence(frameCount: gapFrames, sampleRate: targetFormat.sampleRate) {
                     signalLock.withLock { capturedFrameCount += gapFrames }
@@ -2581,12 +2603,13 @@ final class SystemAudioTapCaptureBackend: AudioCaptureBackend {
     static func silenceFramesToInsert(
         expectedHostSeconds: Double?,
         actualHostSeconds: Double,
-        targetSampleRate: Double
+        targetSampleRate: Double,
+        maximumGapSeconds: Double = maximumGapFillSeconds
     ) -> Int {
         guard let expectedHostSeconds else { return 0 }
         let gap = actualHostSeconds - expectedHostSeconds
         guard gap > gapFillToleranceSeconds else { return 0 }
-        return Int((min(gap, maximumGapFillSeconds) * targetSampleRate).rounded())
+        return Int((min(gap, maximumGapSeconds) * targetSampleRate).rounded())
     }
 
     /// A tap without the capture grant delivers exact zeros; any nonzero sample
@@ -2801,6 +2824,34 @@ final class MixedAudioCaptureBackend: AudioCaptureBackend {
         _ = onBuffer
     }
 
+    /// Wraps a microphone capture that is already running and starts only the call
+    /// track. The microphone keeps the callbacks it was started with, so its levels
+    /// arrive through `noteMicrophoneLevel` instead.
+    func attachToRunningMicrophone(onError: @escaping (Error) -> Void) throws {
+        healthLock.withLock {
+            currentMicrophoneLevel = 0
+            currentSystemAudioLevel = 0
+            maximumMicrophoneLevel = 0
+            maximumSystemAudioLevel = 0
+        }
+        meetingSourceHealth = nil
+
+        try systemAudioBackend.startCapture(onBuffer: { _ in }, onAudioLevel: { level in
+            self.healthLock.withLock {
+                self.currentSystemAudioLevel = level
+                self.maximumSystemAudioLevel = max(self.maximumSystemAudioLevel, level)
+            }
+        }, onError: onError)
+        isCapturing = true
+    }
+
+    func noteMicrophoneLevel(_ level: Float) {
+        healthLock.withLock {
+            currentMicrophoneLevel = level
+            maximumMicrophoneLevel = max(maximumMicrophoneLevel, level)
+        }
+    }
+
     func stopCapture() throws -> AudioPCMFile {
         guard isCapturing else {
             throw AudioRecorderError.notRecording
@@ -2864,6 +2915,48 @@ final class MixedAudioCaptureBackend: AudioCaptureBackend {
         case .success(let audio):
             return audio.byteCount > 0 && maximumLevel > 0.01 ? .healthy : .silent
         }
+    }
+}
+
+// MARK: - Live capture observer
+
+/// Thread-safe view of a running capture, read when call audio is attached partway
+/// through a recording. Written from the capture thread, read on the main actor.
+final class LiveCaptureObserver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var startHostSeconds: Double?
+    private var levelTarget: ((Float) -> Void)?
+
+    static func currentHostSeconds() -> Double {
+        Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1_000_000_000
+    }
+
+    func reset() {
+        lock.withLock {
+            startHostSeconds = nil
+            levelTarget = nil
+        }
+    }
+
+    /// Host time of the track's first sample: the first buffer's arrival minus its length.
+    var trackStartHostSeconds: Double? {
+        lock.withLock { startHostSeconds }
+    }
+
+    func noteBuffer(_ buffer: AVAudioPCMBuffer) {
+        lock.withLock {
+            guard startHostSeconds == nil, buffer.format.sampleRate > 0 else { return }
+            startHostSeconds = Self.currentHostSeconds() - Double(buffer.frameLength) / buffer.format.sampleRate
+        }
+    }
+
+    func setLevelTarget(_ target: ((Float) -> Void)?) {
+        lock.withLock { levelTarget = target }
+    }
+
+    func forward(level: Float) {
+        let target = lock.withLock { levelTarget }
+        target?(level)
     }
 }
 
@@ -3146,6 +3239,10 @@ final class AudioRecorder {
     private var lastNativeAudio: AudioCaptureNativeAudio?
     /// Set for mixed meeting captures after both sources have been finalized.
     private(set) var lastMeetingSourceHealth: MeetingAudioSourceHealthSnapshot?
+    /// Seconds into the last stopped recording at which `attachSystemAudio` added the
+    /// call track; nil when the call was recorded from the start or not at all.
+    private(set) var lastCallAudioJoinOffset: TimeInterval?
+    private var callAudioJoinOffset: TimeInterval?
 
     /// What the system-audio tap has delivered so far in the current meeting capture;
     /// nil when no system audio is being captured.
@@ -3163,6 +3260,8 @@ final class AudioRecorder {
     private let levelNormalizer = AudioLevelNormalizer()
     /// Capture-thread coalescer for main-actor meter delivery.
     private let meterDelivery = AudioMeterDeliveryCoalescer()
+    /// What `attachSystemAudio` needs from a capture started on its own.
+    private let liveCapture = LiveCaptureObserver()
 
     init(
         permissionManager: some PermissionProviding,
@@ -3223,17 +3322,22 @@ final class AudioRecorder {
         captureBackend.retainsNativeAudio = retainNativeAudioForSession
         captureBackend.persistentSpoolDirectoryURL = persistentSpoolDirectoryURL
         lastMeetingSourceHealth = nil
+        lastCallAudioJoinOffset = nil
+        callAudioJoinOffset = nil
         isLimitStopRequested = false
 
         bandLevelAnalyzer.reset()
         levelNormalizer.reset()
         meterDelivery.reset()
+        liveCapture.reset()
         do {
             let bandLevelAnalyzer = self.bandLevelAnalyzer
             let levelNormalizer = self.levelNormalizer
             let meterDelivery = self.meterDelivery
+            let liveCapture = self.liveCapture
             try captureBackend.startCapture(
                 onBuffer: { [weak self] buffer in
+                    liveCapture.noteBuffer(buffer)
                     // Bands use the gain from the previous level update — a
                     // one-buffer lag that is invisible at tap cadence.
                     let bands = levelNormalizer.scaled(bandLevelAnalyzer.process(buffer))
@@ -3250,6 +3354,7 @@ final class AudioRecorder {
                     }
                 },
                 onAudioLevel: { [weak self] level in
+                    liveCapture.forward(level: level)
                     let normalized = levelNormalizer.normalize(level)
                     meterDelivery.note(level: normalized) { [weak self] deliveredLevel, bands in
                         if let deliveredLevel {
@@ -3278,6 +3383,56 @@ final class AudioRecorder {
         return true
     }
     
+    /// Adds call audio to a microphone-only recording that is already running, for a
+    /// dictation saved as a meeting partway through. The call track is padded with
+    /// silence back to the microphone's first sample, so the two tracks line up and
+    /// stop, mixing, and source health work as for a meeting captured from the start.
+    func attachSystemAudio() async throws {
+        guard isRecording, currentConfiguration.mode == .microphone,
+              let microphoneBackend = activeCaptureBackend else {
+            throw AudioRecorderError.notRecording
+        }
+        guard let systemAudioCaptureBackend else {
+            throw AudioRecorderError.unsupportedCaptureMode("System audio capture requires macOS 14.2 or later.")
+        }
+        guard await permissionManager.requestSystemAudioPermission() else {
+            throw AudioRecorderError.systemAudioPermissionDenied
+        }
+        // The recording may have stopped or been replaced while permission was pending.
+        guard isRecording, activeCaptureBackend === microphoneBackend else {
+            throw AudioRecorderError.notRecording
+        }
+
+        let mixedBackend = MixedAudioCaptureBackend(
+            microphoneBackend: microphoneBackend,
+            systemAudioBackend: systemAudioCaptureBackend
+        )
+        let attachHostSeconds = LiveCaptureObserver.currentHostSeconds()
+        let trackStartHostSeconds = liveCapture.trackStartHostSeconds ?? attachHostSeconds
+        systemAudioCaptureBackend.persistentSpoolDirectoryURL = microphoneBackend.persistentSpoolDirectoryURL
+        systemAudioCaptureBackend.leadingAlignmentHostSeconds = trackStartHostSeconds
+        do {
+            try mixedBackend.attachToRunningMicrophone(onError: { [weak self] error in
+                Task { @MainActor [weak self] in
+                    self?.handleCaptureFailure(error)
+                }
+            })
+        } catch {
+            // Never let this alignment leak into the next ordinary start.
+            systemAudioCaptureBackend.leadingAlignmentHostSeconds = nil
+            throw error
+        }
+        liveCapture.setLevelTarget { [weak mixedBackend] level in
+            mixedBackend?.noteMicrophoneLevel(level)
+        }
+        activeCaptureBackend = mixedBackend
+        currentConfiguration = AudioRecordingConfiguration(mode: .microphoneAndSystemAudio)
+        callAudioJoinOffset = max(0, attachHostSeconds - trackStartHostSeconds)
+        Log.audio.info(
+            "Call audio attached to the running microphone recording at \(String(format: "%.1f", self.callAudioJoinOffset ?? 0))s"
+        )
+    }
+
     func stopRecording() async throws -> Data {
         guard isRecording, let activeCaptureBackend else {
             throw AudioRecorderError.notRecording
@@ -3292,6 +3447,8 @@ final class AudioRecorder {
         self.activeCaptureBackend = nil
         currentConfiguration = .microphone
         meterDelivery.reset()
+        let joinOffset = callAudioJoinOffset
+        callAudioJoinOffset = nil
 
         let finalization = Task.detached(priority: .userInitiated) {
             try CaptureFinalization.stopAndMaterialize(
@@ -3306,6 +3463,7 @@ final class AudioRecorder {
             lastNativeAudio?.discard()
             lastNativeAudio = result.nativeAudio
             lastMeetingSourceHealth = result.sourceHealth
+            lastCallAudioJoinOffset = joinOffset
             persistentSpoolDirectoryURL = nil
             Log.audio.info("Recording stopped, \(result.audioData.count) bytes captured")
             return result.audioData
@@ -3341,6 +3499,8 @@ final class AudioRecorder {
         lastNativeAudio?.discard()
         lastNativeAudio = nil
         lastMeetingSourceHealth = nil
+        lastCallAudioJoinOffset = nil
+        callAudioJoinOffset = nil
         persistentSpoolDirectoryURL = nil
 
         Log.audio.info("Recording cancelled, audio discarded")
@@ -3356,6 +3516,8 @@ final class AudioRecorder {
             lastNativeAudio?.discard()
             lastNativeAudio = nil
             lastMeetingSourceHealth = nil
+            lastCallAudioJoinOffset = nil
+            callAudioJoinOffset = nil
         }
         currentConfiguration = .microphone
         isRecording = false

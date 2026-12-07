@@ -4413,19 +4413,48 @@ final class AppCoordinator {
             )
             statusBarController.setRecordingState(isMeetingCapture: true)
             statusBarController.updateMenuState()
-            let locale = settingsStore.selectedAppLocale.locale
-            toastService.show(
-                ToastPayload(
-                    message: localized(
-                        "Saving this recording as a meeting. Stop it the usual way. Tip: start calls with the meeting shortcut to also capture the other participants.",
-                        locale: locale
-                    ),
-                    duration: 8
-                )
-            )
+            attachCallAudioToConvertedMeeting(occurrenceID: occurrence.id)
         } catch {
             meetingsState.errorMessage = error.localizedDescription
             toastService.show(ToastPayload(message: error.localizedDescription, style: .error))
+        }
+    }
+
+    /// A dictation saved as a meeting was recording only the microphone, so the other
+    /// side of a call was heard only through the speakers, if at all. Record the call
+    /// audio from here on as its own track. The part before the conversion keeps only
+    /// what the microphone picked up.
+    private func attachCallAudioToConvertedMeeting(occurrenceID: UUID) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let locale = self.settingsStore.selectedAppLocale.locale
+            do {
+                try await self.audioRecorder.attachSystemAudio()
+                guard self.isRecording, self.activeMeetingOccurrenceID == occurrenceID else { return }
+                self.recordingState.selectedCaptureMode = .microphoneAndSystemAudio
+                self.startSystemAudioWatchdog(occurrenceID: occurrenceID)
+                self.toastService.show(
+                    ToastPayload(
+                        message: localized(
+                            "Saving this recording as a meeting, now with the call audio. Stop it the usual way.",
+                            locale: locale
+                        ),
+                        duration: 8
+                    )
+                )
+            } catch {
+                Log.audio.warning("Could not add call audio to the converted meeting: \(error.localizedDescription)")
+                guard self.isRecording, self.activeMeetingOccurrenceID == occurrenceID else { return }
+                self.toastService.show(
+                    ToastPayload(
+                        message: localized(
+                            "Saving this recording as a meeting. Stop it the usual way. Tip: start calls with the meeting shortcut to also capture the other participants.",
+                            locale: locale
+                        ),
+                        duration: 8
+                    )
+                )
+            }
         }
     }
 
@@ -4538,6 +4567,24 @@ final class AppCoordinator {
                 ]
             )
         )
+    }
+
+    /// Where a meeting's separate microphone and call tracks are. A dictation saved as
+    /// a meeting keeps them beside its recovery spool. That folder holds a call track
+    /// only when call audio was attached; otherwise use the meeting workspace as before.
+    nonisolated static func meetingTrackDirectory(
+        meetingWorkspaceURL: URL?,
+        adoptedRecoveryWorkspaceURL: URL?,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        if let adoptedRecoveryWorkspaceURL,
+           fileManager.fileExists(
+               atPath: adoptedRecoveryWorkspaceURL
+                   .appendingPathComponent(MeetingAudioSources.systemTrackFileName).path
+           ) {
+            return adoptedRecoveryWorkspaceURL
+        }
+        return meetingWorkspaceURL
     }
 
     /// Meetings armed from the calendar carry their event; ad-hoc ones (meeting
@@ -7177,10 +7224,14 @@ final class AppCoordinator {
             let meetingOccurrence = occurrenceID.flatMap { try? meetingStore.occurrence(id: $0) }
             let transcriptionOutput = try await transcriptionService.transcribeMeeting(
                 sources: MeetingAudioSources.load(
-                    workspaceURL: meetingWorkspaceURL,
+                    workspaceURL: Self.meetingTrackDirectory(
+                        meetingWorkspaceURL: meetingWorkspaceURL,
+                        adoptedRecoveryWorkspaceURL: adoptedRecoveryID.map { dictationRecoveryStore.workspaceURL(for: $0) }
+                    ),
                     mixed: audioData,
                     microphoneHealth: sourceHealth?.microphone,
-                    systemAudioHealth: sourceHealth?.systemAudio
+                    systemAudioHealth: sourceHealth?.systemAudio,
+                    callAudioStartSeconds: audioRecorder.lastCallAudioJoinOffset
                 ),
                 options: makeMeetingTranscriptionOptions(occurrence: meetingOccurrence),
                 expectedSpeakerCount: job.options.expectedSpeakerCount,

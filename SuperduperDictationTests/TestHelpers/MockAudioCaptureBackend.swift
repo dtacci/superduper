@@ -27,6 +27,9 @@ final class MockAudioCaptureBackend: AudioCaptureBackend {
     var setPreferredInputDeviceUIDCallCount: Int = 0
     var lastPreferredInputDeviceUID: String?
 
+    /// Kept (not consumed) so tests can see what a late-joining capture was aligned to.
+    var leadingAlignmentHostSeconds: Double?
+
     var capturedOnBuffer: ((AVAudioPCMBuffer) -> Void)?
     var capturedOnAudioLevel: ((Float) -> Void)?
     var capturedOnError: ((Error) -> Void)?
