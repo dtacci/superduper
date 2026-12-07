@@ -107,6 +107,7 @@ MODELSPRESENTTESTBUILD01A2 /* ModelsPresentationTests.swift in Sources */ = {isa
 		SCHEMAV13TESTBUILD01A2B3C4D5E6F /* SchemaV13MigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */; };
 		GOOGLECALTESTBUILD01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */; };
 		LOCALMEETTESTBUILD01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */; };
+		MEETINGTITLETESTBUILD01A2B3C4 /* MeetingTitleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = MEETINGTITLETESTFILE001A2B3C4 /* MeetingTitleTests.swift */; };
 		TRAINREDACTTESTBUILD01A2B3C4D5F /* TrainingTextRedactorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */; };
 		CONTRIBSVCTESTBUILD01A2B3C4D5EF /* ContributionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */; };
 		MUTEMONBUILD01A2B3C4D5E6F /* InputMuteMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = MUTEMONFILE01A2B3C4D5E6F /* InputMuteMonitor.swift */; };
@@ -414,6 +415,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 		SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaV13MigrationTests.swift; sourceTree = "<group>"; };
 		GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCalendarServiceTests.swift; sourceTree = "<group>"; };
 		LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMeetingModelServiceTests.swift; sourceTree = "<group>"; };
+		MEETINGTITLETESTFILE001A2B3C4 /* MeetingTitleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTitleTests.swift; sourceTree = "<group>"; };
 		TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingTextRedactorTests.swift; sourceTree = "<group>"; };
 		CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributionServiceTests.swift; sourceTree = "<group>"; };
 		MUTEMONFILE01A2B3C4D5E6F /* InputMuteMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMuteMonitor.swift; sourceTree = "<group>"; };
@@ -921,6 +923,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				SCHEMAV13TESTFILE01A2B3C4D5E6F /* SchemaV13MigrationTests.swift */,
 				GOOGLECALTESTFILE01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift */,
 				LOCALMEETTESTFILE01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift */,
+				MEETINGTITLETESTFILE001A2B3C4 /* MeetingTitleTests.swift */,
 				TRAINREDACTTESTFILE01A2B3C4D5EF /* TrainingTextRedactorTests.swift */,
 				CONTRIBSVCTESTFILE01A2B3C4D5E6F /* ContributionServiceTests.swift */,
 				AICFGV2TESTFILE1A2B3C4D5E6F /* SettingsStoreAIConfigTests.swift */,
@@ -1369,6 +1372,7 @@ MODELSPRESENTTESTFILE01A2 /* ModelsPresentationTests.swift */ = {isa = PBXFileRe
 				SCHEMAV13TESTBUILD01A2B3C4D5E6F /* SchemaV13MigrationTests.swift in Sources */,
 				GOOGLECALTESTBUILD01A2B3C4D5E6 /* GoogleCalendarServiceTests.swift in Sources */,
 				LOCALMEETTESTBUILD01A2B3C4D5E6 /* LocalMeetingModelServiceTests.swift in Sources */,
+				MEETINGTITLETESTBUILD01A2B3C4 /* MeetingTitleTests.swift in Sources */,
 				TRAINREDACTTESTBUILD01A2B3C4D5F /* TrainingTextRedactorTests.swift in Sources */,
 				CONTRIBSVCTESTBUILD01A2B3C4D5EF /* ContributionServiceTests.swift in Sources */,
 				AICFGV2TESTBUILD1A2B3C4D5E6F /* SettingsStoreAIConfigTests.swift in Sources */,

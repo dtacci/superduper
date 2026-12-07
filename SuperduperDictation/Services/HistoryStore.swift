@@ -2432,6 +2432,8 @@ struct MeetingInsights: Codable, Equatable, Sendable {
     var summaryMarkdown: String
     var decisions: [String]
     var actionItems: [MeetingActionItem]
+    /// Suggested meeting name ("Acme — pricing follow-up"); nil when nothing usable.
+    var title: String? = nil
 }
 
 @MainActor
@@ -2479,7 +2481,7 @@ final class MeetingStore {
         let series = MeetingSeries(
             displayName: resolvedTitle?.isEmpty == false
                 ? resolvedTitle!
-                : scheduledStart.formatted(date: .abbreviated, time: .shortened)
+                : Self.placeholderName(for: scheduledStart)
         )
         let occurrence = MeetingOccurrence(
             id: id,
@@ -2631,6 +2633,49 @@ final class MeetingStore {
         occurrence.speakerLabelsJSON = try encode(labels)
         occurrence.updatedAt = Date()
         try save()
+    }
+
+    /// Names a meeting from its notes, but only while it still carries the start-time
+    /// placeholder. Calendar titles and names the user typed are never replaced.
+    @discardableResult
+    func applyInferredTitle(id: UUID, title: String) throws -> Bool {
+        let occurrence = try requireOccurrence(id: id)
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let series = occurrence.series,
+              Self.hasPlaceholderName(occurrence: occurrence, series: series) else {
+            return false
+        }
+        series.displayName = trimmed
+        series.updatedAt = Date()
+        // History lists the transcript by its generated title; keep the two in step.
+        occurrence.transcript?.generatedTitle = trimmed
+        occurrence.updatedAt = Date()
+        try save()
+        return true
+    }
+
+    /// Meetings that still show the timestamp they were created with.
+    func occurrencesWithPlaceholderNames() throws -> [MeetingOccurrence] {
+        try fetchOccurrences().filter { occurrence in
+            guard let series = occurrence.series else { return false }
+            return Self.hasPlaceholderName(occurrence: occurrence, series: series)
+        }
+    }
+
+    /// Manual meetings are named `scheduledStart` until renamed (`createManualOccurrence`).
+    /// A name that no longer matches, for example after a rename or a locale change,
+    /// counts as chosen, so the failure mode is leaving a name alone.
+    static func hasPlaceholderName(occurrence: MeetingOccurrence, series: MeetingSeries) -> Bool {
+        occurrence.calendarTitle == nil
+            && occurrence.calendarOccurrenceIdentity == nil
+            && series.recurringEventIdentity == nil
+            && series.occurrences.count == 1
+            && series.displayName == placeholderName(for: occurrence.scheduledStart)
+    }
+
+    static func placeholderName(for scheduledStart: Date) -> String {
+        scheduledStart.formatted(date: .abbreviated, time: .shortened)
     }
 
     func renameSeries(id: UUID, displayName: String) throws {

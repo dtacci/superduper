@@ -60,6 +60,132 @@ struct LocalMeetingModelServiceTests {
         #expect(result.decisions == ["Keep the launch date"])
     }
 
+    @Test func groundedWhoAndTopicBecomeTheTitle() async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"Pricing","decisions":[],"action_items":[],"who":"Acme","topic":"pricing follow-up"}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "Speaker 1: Thanks for joining from Acme. Let's cover pricing.")
+
+        #expect(inference.prompts[0].contains("For who"))
+        #expect(result.title == "Acme — pricing follow-up")
+    }
+
+    // The on-device model can guess a plausible company; only names actually said count.
+    @Test func whoNeverSaidInTheTranscriptIsDropped() async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"Pricing","decisions":[],"action_items":[],"who":"Globex","topic":"pricing follow-up"}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "Speaker 1: Let's cover pricing.")
+
+        #expect(result.title == "pricing follow-up")
+    }
+
+    @Test func speakerLabelIsNeverTheWho() async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"Roadmap","decisions":[],"action_items":[],"who":"Speaker 2","topic":"Q3 roadmap"}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "Speaker 1: Hi. Speaker 2: Let's look at the Q3 roadmap.")
+
+        #expect(result.title == "Q3 roadmap")
+    }
+
+    @Test func answerWithoutTitleFieldsStillYieldsNotes() async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"A summary","decisions":[],"action_items":[]}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "We talked.")
+
+        #expect(result.summaryMarkdown == "A summary")
+        #expect(result.title == nil)
+    }
+
+    @Test func whoNamedByMostChunksWinsOverTheMergeStep() async throws {
+        let chunkAnswer = { (who: String) in
+            #"{"summary":"Notes","decisions":[],"action_items":[],"who":"\#(who)","topic":"renewal"}"#
+        }
+        let filler = Array(repeating: "A concrete meeting sentence.", count: 50).joined(separator: " ")
+        let transcript = ["Acme joined.", filler, "Globex came up.", filler, filler].joined(separator: " ")
+        let chunkCount = MeetingInsightGenerator.chunks(transcript, limit: 1_000).count
+        try #require(chunkCount >= 4)
+        // Every chunk but the last says Acme; the last chunk and the merge say Globex.
+        let inference = MeetingInferenceMock(
+            outputs: Array(repeating: chunkAnswer("Acme"), count: chunkCount - 1)
+                + [chunkAnswer("Globex"), chunkAnswer("Globex")]
+        )
+        let sut = MeetingInsightGenerator(inference: inference, maximumChunkCharacters: 1_000)
+
+        let result = try await sut.generate(from: transcript)
+
+        #expect(result.title == "Acme — renewal")
+    }
+
+    @Test func ownCompanyIsNeverTheWho() async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"Latency","decisions":[],"action_items":[],"who":"LiveKit","topic":"voice agent latency"}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "Speaker 1: At Live Kit we measure latency.") { name in
+            MeetingNameMatcher.key(name) == "livekit"
+        }
+
+        #expect(result.title == "voice agent latency")
+    }
+
+    @Test func nameMatchingToleratesSplitWordsButNotPartialWords() {
+        let sut = MeetingNameMatcher(text: "Speaker 1: Thanks, Sky Deal team. We use Live Kit. Market update from Bland's platform.")
+
+        #expect(sut.mentions("SkyDeal"))
+        #expect(sut.mentions("LiveKit"))
+        #expect(sut.mentions("Bland's platform"))
+        #expect(sut.mentions("Mark") == false)
+        #expect(sut.mentions("Globex") == false)
+    }
+
+    @Test func nameInHalfOfOtherMeetingsIsTheUsersOwn() {
+        let others = [
+            "We at LiveKit shipped it.", "Live Kit agents.", "Acme pricing.", "Roadmap review."
+        ].map(MeetingNameMatcher.init(text:))
+
+        #expect(MeetingInsightGenerator.isOwnName("LiveKit", otherMeetings: others))
+        #expect(MeetingInsightGenerator.isOwnName("Acme", otherMeetings: others) == false)
+        // Too little history to tell.
+        #expect(MeetingInsightGenerator.isOwnName("LiveKit", otherMeetings: Array(others.prefix(2))) == false)
+    }
+
+    @Test(arguments: ["Healthcare customers", "The other side of the meeting", "Live Kit team"])
+    func descriptionsAndEchoedPhrasesAreNotNames(who: String) async throws {
+        let inference = MeetingInferenceMock(outputs: [
+            #"{"summary":"Pilot","decisions":[],"action_items":[],"who":"\#(who)","topic":"pilot results"}"#
+        ])
+        let sut = MeetingInsightGenerator(inference: inference)
+
+        let result = try await sut.generate(from: "\(who) talked about the pilot.")
+
+        #expect(result.title == "pilot results")
+    }
+
+    @Test func meetingTitleCleansPartsAndRejectsSentences() {
+        #expect(MeetingInsightGenerator.meetingTitle(who: "\"Acme Corp.\"", topic: " onboarding ") == "Acme Corp — onboarding")
+        #expect(MeetingInsightGenerator.meetingTitle(who: "Priya", topic: nil) == "Priya")
+        #expect(MeetingInsightGenerator.meetingTitle(who: "null", topic: "null") == nil)
+        #expect(MeetingInsightGenerator.meetingTitle(who: "me", topic: "standup") == "standup")
+        #expect(
+            MeetingInsightGenerator.meetingTitle(
+                who: nil,
+                topic: "We discussed how the team should approach the migration next quarter"
+            ) == nil
+        )
+    }
+
     @Test func everyChunkFailingStillThrows() async {
         let inference = MeetingInferenceMock(outputs: Array(repeating: "not json", count: 4))
         let sut = MeetingInsightGenerator(inference: inference, maximumChunkCharacters: 1_000)

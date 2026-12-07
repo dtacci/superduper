@@ -2300,6 +2300,7 @@ final class AppCoordinator {
         applyMCPServerSettings()
         prewarmStreamingEngineIfEnabled()
         resumeInterruptedDictationsIfNeeded()
+        backfillMeetingTitlesIfNeeded()
         Log.boot.info("startNormalOperation complete")
     }
 
@@ -7469,8 +7470,93 @@ final class AppCoordinator {
         guard case .ready = await modelManager.localMeetingModelService.readiness() else {
             throw LocalMeetingModelError.missingWeights
         }
-        let insights = try await meetingInsightGenerator.generate(from: transcript)
+        let insights = try await meetingInsightGenerator.generate(
+            from: transcript,
+            isOwnName: ownNameFilter(excluding: occurrenceID)
+        )
         try meetingStore.saveInsights(id: occurrenceID, insights: insights)
+        applyInferredMeetingTitle(insights.title, occurrenceID: occurrenceID)
+    }
+
+    /// Names said in at least half of your other meetings (your company, your own
+    /// name) are never used as the "who" of a meeting title.
+    private func ownNameFilter(excluding occurrenceID: UUID) -> @Sendable (String) -> Bool {
+        let others: [MeetingNameMatcher]
+        do {
+            others = try meetingStore.fetchOccurrences()
+                .filter { $0.id != occurrenceID }
+                .sorted { $0.scheduledStart > $1.scheduledStart }
+                .prefix(50)
+                .compactMap { $0.transcript?.text }
+                .map(MeetingNameMatcher.init(text:))
+        } catch {
+            Log.aiEnhancement.warning("Could not load other meetings for title naming: \(error.localizedDescription)")
+            others = []
+        }
+        return { name in MeetingInsightGenerator.isOwnName(name, otherMeetings: others) }
+    }
+
+    private func applyInferredMeetingTitle(_ title: String?, occurrenceID: UUID) {
+        guard let title else { return }
+        do {
+            if try meetingStore.applyInferredTitle(id: occurrenceID, title: title) {
+                Log.aiEnhancement.info("Named meeting \(occurrenceID) from its notes")
+            }
+        } catch {
+            Log.aiEnhancement.warning("Could not name meeting \(occurrenceID): \(error.localizedDescription)")
+        }
+    }
+
+    /// Names meetings recorded before titles were inferred. Runs once, after the
+    /// on-device notes model is available. Notes that already exist are kept; only
+    /// meetings that never got notes have them saved.
+    private func backfillMeetingTitlesIfNeeded() {
+        guard !settingsStore.didBackfillMeetingTitles, settingsStore.onDeviceMeetingAIAllowed else { return }
+        let previous = meetingInsightsTask
+        meetingInsightsTask = Task(priority: .utility) { @MainActor [weak self] in
+            await previous?.value
+            guard let self, !self.isShutdown, !Task.isCancelled else { return }
+            // Not ready yet: try again next launch rather than marking it done.
+            guard case .ready = await self.modelManager.localMeetingModelService.readiness() else { return }
+
+            let pending: [(id: UUID, transcript: String, hasNotes: Bool)]
+            do {
+                pending = try self.meetingStore.occurrencesWithPlaceholderNames().compactMap { occurrence in
+                    guard let text = occurrence.transcript?.text,
+                          !self.isTranscriptionEffectivelyEmpty(text) else { return nil }
+                    let hasNotes = !(occurrence.summaryMarkdown ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    return (occurrence.id, text, hasNotes)
+                }
+            } catch {
+                Log.aiEnhancement.error("Meeting title backfill could not list meetings: \(error.localizedDescription)")
+                return
+            }
+
+            if !pending.isEmpty {
+                Log.aiEnhancement.info("Naming \(pending.count) meeting(s) recorded before titles were inferred")
+            }
+            for meeting in pending {
+                guard !self.isShutdown, !Task.isCancelled else { return }
+                self.meetingsState.generatingInsightsOccurrenceIDs.insert(meeting.id)
+                defer { self.meetingsState.generatingInsightsOccurrenceIDs.remove(meeting.id) }
+                do {
+                    let insights = try await self.meetingInsightGenerator.generate(
+                        from: meeting.transcript,
+                        isOwnName: self.ownNameFilter(excluding: meeting.id)
+                    )
+                    if !meeting.hasNotes {
+                        try self.meetingStore.saveInsights(id: meeting.id, insights: insights)
+                    }
+                    self.applyInferredMeetingTitle(insights.title, occurrenceID: meeting.id)
+                } catch {
+                    if Self.isTaskCancellation(error) { return }
+                    // One failure must not make the backfill rerun every launch.
+                    Log.aiEnhancement.warning("Could not name meeting \(meeting.id): \(error.localizedDescription)")
+                }
+            }
+            self.settingsStore.didBackfillMeetingTitles = true
+        }
     }
 
     private func startMediaTranscriptionTask(for job: MediaTranscriptionJobState) {
