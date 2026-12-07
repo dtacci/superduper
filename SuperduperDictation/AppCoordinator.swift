@@ -6112,6 +6112,17 @@ final class AppCoordinator {
         isOperationCurrent && !isTaskCancellation(error)
     }
 
+    /// Transcribing recovered audio shares the dictation pipeline's state, so it may
+    /// only begin while no live recording is starting, running, or being processed.
+    static func canBeginRecoveredRecordingProcessing(
+        isRecording: Bool,
+        isStartingRecording: Bool,
+        isProcessing: Bool,
+        hasActiveOperation: Bool
+    ) -> Bool {
+        !isRecording && !isStartingRecording && !isProcessing && !hasActiveOperation
+    }
+
     private func resetProcessingStateIfCurrent(_ token: DictationOperationToken) {
         guard Self.shouldResetProcessingStateOnExit(
             didResetProcessingState: false,
@@ -6440,7 +6451,7 @@ final class AppCoordinator {
         Task { @MainActor [weak self] in
             guard let self else { return }
             for session in interrupted {
-                guard !self.isRecording, !self.isProcessing else { return }
+                guard self.canBeginRecoveredRecordingProcessing else { return }
                 await self.processRecoverableRecording(id: session.id, automatic: true)
             }
         }
@@ -6448,6 +6459,15 @@ final class AppCoordinator {
 
     private func refreshRecoverableRecordingsMenu() {
         statusBarController.updateRecoverableRecordings(dictationRecoveryStore.recoverableSessions())
+    }
+
+    private var canBeginRecoveredRecordingProcessing: Bool {
+        Self.canBeginRecoveredRecordingProcessing(
+            isRecording: isRecording,
+            isStartingRecording: isStartingRecording,
+            isProcessing: isProcessing,
+            hasActiveOperation: activeOperationTask != nil
+        )
     }
 
     private func showRecoverableRecordingToast(id: UUID, wasExplicitlyCanceled: Bool) {
@@ -6474,7 +6494,7 @@ final class AppCoordinator {
     }
 
     private func processRecoverableRecording(id: UUID, automatic: Bool) async {
-        guard !isRecording, !isProcessing, activeOperationTask == nil else {
+        guard canBeginRecoveredRecordingProcessing else {
             if !automatic {
                 toastService.show(
                     ToastPayload(
@@ -6497,6 +6517,10 @@ final class AppCoordinator {
 
         let token = operationController.begin()
         activeDictationRecoveryID = id
+        // Claim the pipeline before the first suspension. Every recording start path
+        // gates on isProcessing, and the task below only runs after a hop; leaving the
+        // gap open let a hotkey start a live recording that this task's cleanup wiped.
+        isProcessing = true
         let operationTask = Task { @MainActor [weak self] in
             guard let self else { throw CancellationError() }
             try await self.performRecoverableRecordingProcessing(id: id, token: token)
@@ -6512,10 +6536,16 @@ final class AppCoordinator {
         do {
             try await operationTask.value
         } catch {
-            if Self.isTaskCancellation(error) {
-                Log.audio.info("Recovered transcription canceled; audio remains safe")
+            // After a cancel, a new recording may already own the shared pipeline
+            // state; only the still-current operation may reset it or toast.
+            guard Self.shouldEmitOperationFailureSideEffects(
+                isOperationCurrent: operationController.isCurrent(token),
+                error: error
+            ) else {
+                Log.audio.info("Recovered transcription canceled or superseded; audio remains safe")
                 return
             }
+            Log.audio.error("Recovered transcription failed: \(error.localizedDescription)")
             _ = try? dictationRecoveryStore.markFailed(id: id, message: error.localizedDescription)
             if activeDictationRecoveryID == id { activeDictationRecoveryID = nil }
             resetProcessingState()
