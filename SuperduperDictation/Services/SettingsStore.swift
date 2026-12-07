@@ -466,6 +466,8 @@ final class SettingsStore: ObservableObject {
    var noteEnhancementPrompt: String = Defaults.noteEnhancementPrompt
    @AppStorage("didMigrateToCleanTranscriptDefault", store: SettingsStoreRuntime.appStorageStore)
    var didMigrateToCleanTranscriptDefault: Bool = false
+   @AppStorage("didBackfillMeetingTitles", store: SettingsStoreRuntime.appStorageStore)
+   var didBackfillMeetingTitles: Bool = false
    @AppStorage("floatingIndicatorEnabled", store: SettingsStoreRuntime.appStorageStore)
    var floatingIndicatorEnabled: Bool = Defaults.floatingIndicatorEnabled
    @AppStorage("googleCalendarClientID", store: SettingsStoreRuntime.appStorageStore)

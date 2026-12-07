@@ -233,6 +233,43 @@ actor LocalMeetingModelService: LocalMeetingModelInferencing {
     }
 }
 
+// MARK: - Name matching for meeting titles
+
+/// Word-aware name lookup in a transcript. Speech recognition often splits names
+/// ("Live Kit" for LiveKit), so a name may span adjacent words, but it never matches
+/// inside a word: "Mark" does not match "market".
+struct MeetingNameMatcher: Sendable {
+    private let tokens: [String]
+
+    init(text: String) {
+        tokens = text.lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+    }
+
+    static func key(_ name: String) -> String {
+        String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+
+    func mentions(_ name: String) -> Bool {
+        let key = Self.key(name)
+        guard !key.isEmpty else { return false }
+        let nameWordCount = name.split { !$0.isLetter && !$0.isNumber }.count
+        let maximumWindow = min(max(nameWordCount, 1) + 1, 5)
+        for start in tokens.indices {
+            var joined = ""
+            for offset in 0..<maximumWindow {
+                let index = start + offset
+                guard index < tokens.count else { break }
+                joined += tokens[index]
+                if joined == key { return true }
+                guard key.hasPrefix(joined) else { break }
+            }
+        }
+        return false
+    }
+}
+
 // MARK: - Structured map/reduce insights
 
 actor MeetingInsightGenerator {
@@ -252,13 +289,21 @@ actor MeetingInsightGenerator {
         let summary: String
         let decisions: [String]
         let actionItems: [WireActionItem]
+        /// Optional so an answer without them still yields notes.
+        let who: String?
+        let topic: String?
 
         enum CodingKeys: String, CodingKey {
             case summary
             case decisions
             case actionItems = "action_items"
+            case who
+            case topic
         }
     }
+
+    private static let jsonShape =
+        #"{"summary":"...","decisions":["..."],"action_items":[{"text":"...","owner":null,"due_date":null}],"who":null,"topic":"..."}"#
 
     private let inference: any LocalMeetingModelInferencing
     private let maximumChunkCharacters: Int
@@ -271,7 +316,12 @@ actor MeetingInsightGenerator {
         self.maximumChunkCharacters = max(1_000, maximumChunkCharacters)
     }
 
-    func generate(from transcript: String) async throws -> MeetingInsights {
+    /// - Parameter isOwnName: names that belong to the person recording (their company,
+    ///   their own name), which must never be the "who" of the title.
+    func generate(
+        from transcript: String,
+        isOwnName: @escaping @Sendable (String) -> Bool = { _ in false }
+    ) async throws -> MeetingInsights {
         let normalized = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else {
             throw LocalMeetingModelError.invalidModelOutput("the transcript is empty")
@@ -285,8 +335,12 @@ actor MeetingInsightGenerator {
             let prompt = """
             Extract grounded notes from transcript chunk \(index + 1) of \(chunks.count).
             Return exactly this JSON shape:
-            {"summary":"...","decisions":["..."],"action_items":[{"text":"...","owner":null,"due_date":null}]}
+            \(Self.jsonShape)
             Include an owner or due_date only when explicitly stated. Do not infer them.
+            For who, give the name of the company or person the host is meeting with, copied \
+            exactly as it is said in the transcript. Skip the host's own company, the one they \
+            call "we" or "our". Use null if no name is said. Never use a speaker label.
+            For topic, name the main subject in 2 to 5 words.
 
             TRANSCRIPT:
             \(chunk)
@@ -315,8 +369,10 @@ actor MeetingInsightGenerator {
             let prompt = """
             Merge these grounded chunk notes into one non-repetitive result.
             Return exactly this JSON shape:
-            {"summary":"...","decisions":["..."],"action_items":[{"text":"...","owner":null,"due_date":null}]}
+            \(Self.jsonShape)
             Preserve only facts present in the chunk notes. Do not invent owners or due dates.
+            For who, keep the company, team, or person named most clearly in the chunk notes, or null.
+            For topic, name the main subject of the whole meeting in 2 to 5 words.
 
             CHUNK NOTES:
             \(mappedJSON)
@@ -334,8 +390,107 @@ actor MeetingInsightGenerator {
         return MeetingInsights(
             summaryMarkdown: wire.summary.trimmingCharacters(in: .whitespacesAndNewlines),
             decisions: wire.decisions.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-            actionItems: actions
+            actionItems: actions,
+            title: Self.meetingTitle(
+                // Each chunk votes; the merge step tends to drop or garble the name.
+                who: Self.preferredWho(
+                    candidates: mapped.map(\.who) + (mapped.count > 1 ? [wire.who] : []),
+                    transcript: MeetingNameMatcher(text: normalized),
+                    isOwnName: isOwnName
+                ),
+                topic: wire.topic
+            )
         )
+    }
+
+    /// The usable "who" named by the most chunks; the earliest wins a tie. Usable means
+    /// said in the transcript, short, capitalized like a name, and not the user's own.
+    static func preferredWho(
+        candidates: [String?],
+        transcript: MeetingNameMatcher,
+        isOwnName: (String) -> Bool
+    ) -> String? {
+        var votes: [String: (name: String, count: Int, firstIndex: Int)] = [:]
+        for (index, candidate) in candidates.enumerated() {
+            guard let name = titlePart(candidate),
+                  isUsableWho(name),
+                  transcript.mentions(name),
+                  !isOwnName(name) else { continue }
+            let key = MeetingNameMatcher.key(name)
+            if let existing = votes[key] {
+                votes[key] = (existing.name, existing.count + 1, existing.firstIndex)
+            } else {
+                votes[key] = (name, 1, index)
+            }
+        }
+        return votes.values.max { lhs, rhs in
+            lhs.count != rhs.count ? lhs.count < rhs.count : lhs.firstIndex > rhs.firstIndex
+        }?.name
+    }
+
+    /// A name said in at least half of the user's other meetings is their own company
+    /// or their own name, not who a particular meeting was with.
+    static func isOwnName(_ name: String, otherMeetings: [MeetingNameMatcher]) -> Bool {
+        guard otherMeetings.count >= 3 else { return false }
+        let mentions = otherMeetings.reduce(0) { $0 + ($1.mentions(name) ? 1 : 0) }
+        return mentions * 2 >= otherMeetings.count
+    }
+
+    private static func isUsableWho(_ name: String) -> Bool {
+        let words = name.split(separator: " ")
+        guard words.count <= 4, !isGenericParticipant(name) else { return false }
+        // "Healthcare customers" or "Live Kit team" describe a group; they don't name it.
+        let groupNouns: Set<String> = [
+            "customers", "clients", "users", "team", "teams", "people", "folks", "side", "group", "organization"
+        ]
+        if let last = words.last, groupNouns.contains(last.lowercased()) { return false }
+        // A name has a capitalized word other than "The", "Our"…, so a sentence the
+        // model echoed back ("The other side of the meeting") doesn't count.
+        let fillers: Set<String> = ["the", "a", "an", "our", "their", "other", "this", "that"]
+        return words.contains { word in
+            word.first?.isUppercase == true && !fillers.contains(word.lowercased())
+        }
+    }
+
+    /// "Who — topic", e.g. "Acme — pricing follow-up". The who part must be said in
+    /// the transcript, so a guessed company never reaches the title; a topic alone
+    /// still beats a timestamp.
+    static func meetingTitle(who: String?, topic: String?) -> String? {
+        let who = titlePart(who).flatMap { isGenericParticipant($0) ? nil : $0 }
+        // A long "topic" is a sentence, not a name.
+        let topic = titlePart(topic).flatMap { part in
+            part.split(separator: " ").count <= 8 ? part : nil
+        }
+        switch (who, topic) {
+        case let (who?, topic?): return "\(who) — \(topic)"
+        case let (who?, nil): return who
+        case let (nil, topic?): return topic
+        case (nil, nil): return nil
+        }
+    }
+
+    private static func titlePart(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let collapsed = value
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’.,:;!-–— "))
+        guard !collapsed.isEmpty, collapsed.count <= 60,
+              !["null", "none", "unknown", "n/a"].contains(collapsed.lowercased()) else {
+            return nil
+        }
+        return collapsed
+    }
+
+    /// Transcripts are written as "Speaker 1: …", so those labels are always "grounded".
+    private static func isGenericParticipant(_ value: String) -> Bool {
+        let lowered = value.lowercased()
+        let generic: Set<String> = [
+            "me", "you", "us", "we", "everyone", "team", "the team", "group", "company",
+            "customer", "customers", "client", "clients", "partner", "partners", "host", "guest", "guests"
+        ]
+        if generic.contains(lowered) { return true }
+        return lowered.range(of: #"^(speaker|s)\s*\d+$"#, options: .regularExpression) != nil
     }
 
     private func generateValidated(prompt: String) async throws -> WireInsights {
