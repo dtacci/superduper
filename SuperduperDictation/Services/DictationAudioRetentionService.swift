@@ -122,6 +122,17 @@ final class DictationRecoveryStore {
         .sorted { $0.startedAt < $1.startedAt }
     }
 
+    /// Sessions the app was still recording or transcribing when it last exited,
+    /// i.e. the only ones safe to resume automatically at launch. Failed and
+    /// canceled sessions keep their audio for an explicit retry, but resuming them
+    /// automatically would re-run a deterministic failure (such as "no speech")
+    /// on every launch, forever.
+    func interruptedSessions() -> [DictationRecoverySession] {
+        recoverableSessions(includeCanceled: false).filter {
+            $0.state == .recording || $0.state == .processing
+        }
+    }
+
     func workspaceURL(for id: UUID) -> URL {
         directoryURL.appendingPathComponent(id.uuidString, isDirectory: true)
     }

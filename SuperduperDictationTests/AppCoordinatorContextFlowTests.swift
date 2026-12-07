@@ -304,6 +304,52 @@ struct AppCoordinatorContextFlowTests {
         )
     }
 
+    @Test func recoveredAudioProcessingWaitsForEveryLivePipelineStage() {
+        // Recovery shares resetProcessingState with live dictation. Starting it while a
+        // recording was starting or running let its cleanup clear recordingStartTime,
+        // leaving a recording that could no longer be stopped.
+        #expect(
+            AppCoordinator.canBeginRecoveredRecordingProcessing(
+                isRecording: false,
+                isStartingRecording: false,
+                isProcessing: false,
+                hasActiveOperation: false
+            )
+        )
+        #expect(
+            AppCoordinator.canBeginRecoveredRecordingProcessing(
+                isRecording: true,
+                isStartingRecording: false,
+                isProcessing: false,
+                hasActiveOperation: false
+            ) == false
+        )
+        #expect(
+            AppCoordinator.canBeginRecoveredRecordingProcessing(
+                isRecording: false,
+                isStartingRecording: true,
+                isProcessing: false,
+                hasActiveOperation: false
+            ) == false
+        )
+        #expect(
+            AppCoordinator.canBeginRecoveredRecordingProcessing(
+                isRecording: false,
+                isStartingRecording: false,
+                isProcessing: true,
+                hasActiveOperation: false
+            ) == false
+        )
+        #expect(
+            AppCoordinator.canBeginRecoveredRecordingProcessing(
+                isRecording: false,
+                isStartingRecording: false,
+                isProcessing: false,
+                hasActiveOperation: true
+            ) == false
+        )
+    }
+
     @Test func staleManualCatchMustNotMutateReplacementRecordingState() {
         // Manual path catch previously always clearCurrentJob/failCurrentJob.
         // After cancel + new claim, stale completion must skip RecordingState mutation.

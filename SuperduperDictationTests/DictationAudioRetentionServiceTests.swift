@@ -783,6 +783,45 @@ struct DictationRecoveryStoreTests {
         #expect(try restarted.session(id: session.id).state == .failed)
     }
 
+    @Test func onlyRecordingOrProcessingSessionsResumeAutomatically() throws {
+        let (sut, root) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let recording = try sut.begin(startedAt: base)
+        let processing = try sut.begin(startedAt: base.addingTimeInterval(1))
+        let failed = try sut.begin(startedAt: base.addingTimeInterval(2))
+        let canceled = try sut.begin(startedAt: base.addingTimeInterval(3))
+        for session in [recording, processing, failed, canceled] {
+            try Data(repeating: 6, count: 32).write(to: sut.audioURL(for: session.id))
+        }
+        try sut.markProcessing(id: processing.id)
+        try sut.markFailed(id: failed.id, message: "No speech was detected.")
+        try sut.markCanceled(id: canceled.id)
+
+        let restarted = DictationRecoveryStore(directoryURL: root)
+        #expect(restarted.interruptedSessions().map(\.id) == [recording.id, processing.id])
+        #expect(restarted.recoverableSessions(includeCanceled: false).map(\.id).contains(failed.id))
+    }
+
+    @Test func failedAutomaticResumeIsNotRetriedOnNextLaunch() throws {
+        // A silent recording used to fail with "no speech" on every launch, and each
+        // retry raced the user's first dictation; the backlog only ever grew.
+        let (sut, root) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let session = try sut.begin()
+        try Data(repeating: 8, count: 32).write(to: sut.audioURL(for: session.id))
+        #expect(sut.interruptedSessions().map(\.id) == [session.id])
+
+        try sut.markProcessing(id: session.id)
+        try sut.markFailed(id: session.id, message: "No speech was detected in the recovered audio.")
+
+        let restarted = DictationRecoveryStore(directoryURL: root)
+        #expect(restarted.interruptedSessions().isEmpty)
+        #expect(restarted.hasAudio(id: session.id))
+    }
+
     @Test func completeDeletesOnlyRequestedWorkspace() throws {
         let (sut, root) = try makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
